@@ -327,6 +327,10 @@ export interface FnFund {
   quelle: string;
   kandidaten?: { fn: string; quelle: string }[];
   hinweis?: string;
+  /** Firmenname-Fallback (User-Regel 2026-11-20: Minimalanforderung — der
+   * Firmenname steht IMMER im audit.json). fn=null + name gesetzt ⇒ der
+   * Tool-Wrapper löst per firmenindex_suche (exakter Namensmatch) auf. */
+  name?: string | null;
 }
 
 // Validierungsfund 26.10.: meta.fn-Werte sind teils "FN 274413 z" (Leerzeichen
@@ -349,14 +353,14 @@ export function fnErmitteln(
   if (jobFn && /^[0-9]{4,6}[a-z]$/.test(jobFn)) return { fn: jobFn, quelle: "job" };
   const kandidaten: { fn: string; quelle: string }[] = [];
   const bDir = path.join(base, project, "B", bidder);
+  let meta: any = null;
   try {
-    const audit = JSON.parse(readFileSync(path.join(bDir, "audit.json"), "utf8"));
-    const meta = audit.meta;
-    if (meta && typeof meta.fn === "string") {
-      const fm = meta.fn.match(FN_RE)?.[0]?.replace(/\s+/g, "") ?? "";
-      if (fm) kandidaten.push({ fn: fm, quelle: "audit_meta.fn" });
-    }
+    meta = JSON.parse(readFileSync(path.join(bDir, "audit.json"), "utf8")).meta;
   } catch { /* kein audit.json */ }
+  if (meta && typeof meta.fn === "string") {
+    const fm = meta.fn.match(FN_RE)?.[0]?.replace(/\s+/g, "") ?? "";
+    if (fm) kandidaten.push({ fn: fm, quelle: "audit_meta.fn" });
+  }
   try {
     const files = readDirSorted(bDir);
     const fb = files.filter((f) => /firmenbuch/i.test(f));
@@ -375,11 +379,41 @@ export function fnErmitteln(
   if (kandidaten.length > 1) {
     return { fn: kandidaten[0].fn, quelle: kandidaten[0].quelle, kandidaten, hinweis: "mehrere FN-Kandidaten — erste (Firmenbuch-Sidecar bevorzugt)" };
   }
-  return { fn: null, quelle: "unbelegt", hinweis: "keine FN in job/audit_meta/sidecars gefunden" };
+  // Keine FN irgendwo — Firmenname-Fallback (steht IMMER im audit.json,
+  // User-Regel 2026-11-20): Auflösung per firmenindex_suche macht der Wrapper.
+  const name =
+    (typeof meta?.firma?.name === "string" && meta.firma.name.trim()) ||
+    (typeof meta?.bieter === "string" && meta.bieter.trim()) ||
+    null;
+  if (name) {
+    return {
+      fn: null,
+      quelle: "audit_meta.firma.name",
+      name,
+      hinweis: "keine FN in job/audit_meta/sidecars — Firmenname aus audit.json, per firmenindex_suche auflösbar",
+    };
+  }
+  return { fn: null, quelle: "unbelegt", hinweis: "keine FN und kein Firmenname in job/audit_meta/sidecars gefunden" };
 }
 
 function readDirSorted(dir: string): string[] {
   return existsSync(dir) ? readdirSync(dir).sort() : [];
+}
+
+/** Firmenname → FN aus firmenindex-suche-Ergebnissen (reine Funktion).
+ *
+ * NUR exakter Namensmatch (namenGleich-Toleranz wie Ordner↔Register) — kein
+ * fuzzy Erstbestes: „Georg Traugott GmbH“ darf nicht die Bergbahn-Löser-FN
+ * liefern. Mehrere exakte Treffer mit unterschiedlicher FN ⇒ null (uneindeutig). */
+export function resolveFnViaSearch(
+  results: { fn?: unknown; name?: unknown }[] | null | undefined,
+  name: string,
+): string | null {
+  const treffer = (results ?? [])
+    .filter((r) => typeof r?.fn === "string" && typeof r?.name === "string" && namenGleich(r.name, name))
+    .map((r) => r.fn as string);
+  const eindeutig = [...new Set(treffer)];
+  return eindeutig.length === 1 ? eindeutig[0] : null;
 }
 
 export function firmenbuchToolpack(cfg: FbPiKonfig): ((pi: ExtensionAPI) => void)[] {
@@ -391,9 +425,11 @@ export function firmenbuchToolpack(cfg: FbPiKonfig): ((pi: ExtensionAPI) => void
         label: "FN ermitteln (deterministisch)",
         description:
           "Ermittelt die Firmenbuchnummer DETERMINISTISCH aus job → audit.meta.fn → " +
-          "Sidecars (Firmenbuch-Auszüge zuerst). Liefert {fn, quelle, kandidaten?} — " +
-          "fn null heißt: unbelegt. NIE eine FN aus Erinnerung behaupten; nutze " +
-          "IMMER dieses Tool als FN-Quelle (quelle geht 1:1 in den Bericht).",
+          "Sidecars (Firmenbuch-Auszüge zuerst) → Firmenname aus audit.meta " +
+          "(firma.name/bieter) per exakter firmenindex-suche. Liefert " +
+          "{fn, quelle, kandidaten?} — fn null heißt: unbelegt. NIE eine FN " +
+          "aus Erinnerung behaupten; nutze IMMER dieses Tool als FN-Quelle " +
+          "(quelle geht 1:1 in den Bericht).",
         parameters: Type.Object({
           project: Type.String(),
           bidder: Type.String(),
@@ -402,7 +438,24 @@ export function firmenbuchToolpack(cfg: FbPiKonfig): ((pi: ExtensionAPI) => void
           emit({ t: "tool_call", name: "fn_ermitteln", params });
           const p = params.project?.includes("..") ? null : params.project;
           const b = params.bidder?.includes("..") ? null : params.bidder;
-          const out = p && b ? fnErmitteln(p, b, undefined, cfg.tools.kontext.ofsBase) : { fn: null, quelle: "ungültige Namen" };
+          let out = p && b ? fnErmitteln(p, b, undefined, cfg.tools.kontext.ofsBase) : { fn: null, quelle: "ungültige Namen" };
+          if (!out.fn && out.name) {
+            // Firmenname-Fallback: exakte Suche im firmenindex (User-Regel
+            // 2026-11-20 — FN gehört ins audit.json, wenn nicht: Firmenname).
+            const fi = cfg.tools.firmenindex;
+            const token = resolveFiToken(fi.tokenEnv, fi.tokenCommand);
+            try {
+              const s = (await callFi(fi.apiUrl, "search", { query: out.name }, token)) as any;
+              const fn = resolveFnViaSearch(s?.results, out.name);
+              if (fn) {
+                out = { fn, quelle: `firmenindex_suche:${out.name}`, hinweis: "FN aus exaktem Namensmatch — meta.fn war leer" };
+              } else {
+                out = { ...out, hinweis: `${out.hinweis ?? ""} — firmenindex-suche ohne eindeutigen exakten Treffer`.trim() };
+              }
+            } catch (err) {
+              out = { ...out, hinweis: `${out.hinweis ?? ""} — firmenindex-suche fehlgeschlagen (${String(err).slice(0, 120)})`.trim() };
+            }
+          }
           emit({ t: "tool_result", name: "fn_ermitteln", ok: out.fn !== null, fn: out.fn, quelle: out.quelle });
           return { content: [{ type: "text", text: JSON.stringify(out) }], details: {} };
         }, _id, params),

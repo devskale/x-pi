@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { fnErmitteln } from "../src/toolpacks/firmenbuch.js";
+import { fnErmitteln, resolveFnViaSearch } from "../src/toolpacks/firmenbuch.js";
 
 const BASE = path.join("/tmp", `xpi-fn-test-${Date.now()}`);
 
@@ -53,6 +53,55 @@ test("nichts gefunden → fn null + hinweis (nie raten)", () => {
   assert.equal(r.fn, null);
   assert.equal(r.quelle, "unbelegt");
   assert.ok(r.hinweis);
+});
+
+test("keine FN, aber Firmenname im audit.json → name-Fallback (User-Regel 2026-11-20)", () => {
+  const d = bdir("B5");
+  // Vorfall Traugott: meta.fn null, meta.firma.name gesetzt — Minimalanforderung
+  writeFileSync(
+    path.join(d, "audit.json"),
+    JSON.stringify({ meta: { fn: null, bieter: "Georg Traugott GmbH", firma: { name: "Georg Traugott GmbH" } } }),
+  );
+  writeFileSync(path.join(d, "Beliebig.pdf.meta.json"), JSON.stringify({ text: "keine FN hier" }));
+  const r = fnErmitteln("P", "B5", undefined, BASE);
+  assert.equal(r.fn, null);
+  assert.equal(r.name, "Georg Traugott GmbH");
+  assert.equal(r.quelle, "audit_meta.firma.name");
+  assert.match(r.hinweis ?? "", /firmenindex_suche/);
+});
+
+test("name-Fallback ohne firma.name: meta.bieter genügt", () => {
+  const d = bdir("B6");
+  writeFileSync(path.join(d, "audit.json"), JSON.stringify({ meta: { bieter: "KONSTANT Arbeitsschutz GmbH" } }));
+  const r = fnErmitteln("P", "B6", undefined, BASE);
+  assert.equal(r.name, "KONSTANT Arbeitsschutz GmbH");
+});
+
+test("resolveFnViaSearch: nur exakter Namensmatch, eindeutig", () => {
+  // Realer Search-Slice (Georg Traugott): exakter Treffer vorn, fuzzy dahinter
+  const results = [
+    { fn: "195777h", name: "Georg Traugott GmbH" },
+    { fn: "46911m", name: "Bergbahn Lofer GmbH" },
+    { fn: "480212w", name: "Traugott Gastgewerbe GmbH in Liqu." },
+  ];
+  assert.equal(resolveFnViaSearch(results, "Georg Traugott GmbH"), "195777h");
+  // Kein exakter Treffer ⇒ null (nie fuzzy raten)
+  assert.equal(resolveFnViaSearch(results, "Traugott GmbH"), null);
+  // Toleranz: Satzpunkt/Leerzeichen (Ordner ↔ Register)
+  assert.equal(resolveFnViaSearch([{ fn: "111111a", name: "Muster GmbH m.b.H." }], "Muster GmbH m.b.H"), "111111a");
+  // Uneindeutig (zwei exakte Treffer, verschiedene FN) ⇒ null
+  assert.equal(
+    resolveFnViaSearch(
+      [
+        { fn: "111111a", name: "Muster GmbH" },
+        { fn: "222222b", name: "Muster GmbH" },
+      ],
+      "Muster GmbH",
+    ),
+    null,
+  );
+  assert.equal(resolveFnViaSearch(null, "X"), null);
+  assert.equal(resolveFnViaSearch([], "X"), null);
 });
 
 test.after(() => rmSync(BASE, { recursive: true, force: true }));
