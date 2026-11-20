@@ -11,26 +11,23 @@ nur benannt, nie gewertet.
 
 1. **FN bestimmen**: aus dem Job (meta.gf_stand) oder via `fn_ermitteln`.
    Ohne FN: Bericht mit `fn: null` — NICHT weitermachen.
-2. **Register abrufen**: `gisa_abrufen(fn)`. Dreiwertiger Vertrag:
-   - `count: -1` (Abgleich läuft) → EINMAL `gisa_abrufen(fn, live=true)`
-     (treibt den Abgleich an); bleibt -1 → Bericht mit `count: -1`, das
-     reicht (kein Endlos-Retry).
-   - `count: 0` + `amtlich_leer: true` → „amtlich kein Eintrag" — ein
-     GÜLTIGES Ergebnis, so abspeichern (kein Fehler!).
-   - `count: >= 1` → Gewerbe-Liste übernehmen (gisazahl, wortlaut, seit,
-     ruhend, behörde — WIE GELIEFERT, nichts zusammenfassen oder umbenennen).
-3. **Schreiben**: `audit_meta_schreiben` mit `fakt: "gisa_stand"` und
-   payload:
+2. **Register abrufen**: `gisa_abrufen(fn)`. Der Antwort-Vertrag (count-
+   Semantik, Felder) steht **authoritativ im `_vertrag`-Feld des Tool-
+   Ergebnisses** (vom firmenindex-Index `api?e=index › vertraege["gisa/{fn}"]`
+   bei Laufzeit gelesen) — folge ihm, nicht Erinnerung. Unsere Regeln dazu:
+   - `count: -1` (Abgleich läuft) → EINMAL `gisa_abrufen(fn, live=true)`;
+     bleibt -1 → Bericht mit `count: -1`, das reicht (kein Endlos-Retry).
+   - „amtlich leer" (`count: 0` + `amtlich_leer: true`) ist ein GÜLTIGES
+     Ergebnis, so abspeichern (kein Fehler!).
+   - Ein Lauf-Status ist NIE „keine Gewerbe" — nur der Register-Inhalt zählt.
+3. **Schreiben**: `audit_meta_schreiben` mit `fakt: "gisa_stand"` und payload:
+   die Antwort-Felder **1:1 wie geliefert** (fn, count, amtlich_leer,
+   vollstaendig, erhoben_am, negativ_cache_bis, gewerbe[] … — Feld-Wahrheit
+   = `_vertrag`), Gewerbe-Einträge unverändert (nichts zusammenfassen oder
+   umbenennen), plus:
    ```
-   { "fn": "<FN>",
-     "count": <n>,
-     "amtlich_leer": <bool|null>,
-     "vollstaendig": <bool>,
-     "erhoben_am": "<aus Antwort>",
-     "negativ_cache_bis": "<aus Antwort|null>",
-     "gewerbe": [ {"gisazahl", "wortlaut", "seit", "ruhend", "behörde"} … ],
-     "quelle": "firmenindex gisa/{fn} (Agent-Token), erhoben <erhoben_am>",
-     "unsicherheiten": [] }
+   "quelle": "firmenindex gisa/{fn} (Agent-Token, API <api_version aus dem Ergebnis>), erhoben <erhoben_am>",
+   "unsicherheiten": []
    ```
    Keine eigenen Schlüsse („deckt die Ausschreibung") — NUR Registerdaten.
 4. **Read-back prüfen** (Tool-Ergebnis): fn + count + Gewerbe-Anzahl stimmen.
@@ -43,3 +40,5 @@ nur benannt, nie gewertet.
 - Keine FN aus Erinnerung; nur fn_ermitteln oder Job.
 - Scheitert die Registerabfrage nach dem einen live-Versuch: Bericht mit
   `unsicherheiten` — NICHTS schreiben (fail-safe, kein Müll in meta).
+- Ist im Ergebnis kein `_vertrag` (Index unerreichbar): vorsichtig arbeiten,
+  nur Felder übernehmen, die eindeutig geliefert sind, Unsicherheit berichten.

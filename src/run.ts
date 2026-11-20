@@ -69,6 +69,19 @@ async function main(): Promise<number> {
   }
   const mission = missionen.get(job.fakt)!;
 
+  // Drift-Canary (Issue fb-agent-firmenindex-api-churn #3): vertraege-Verträge
+  // am lebenden Index prüfen — Schema-Abweichung JETZT melden, nicht erst aus
+  // kaputter Produktion erfahren. Non-fatal: der Lauf geht weiter.
+  try {
+    const { firmenindexVertragsCanary } = await import("./toolpacks/firmenbuch.js");
+    const canary = await firmenindexVertragsCanary(cfg);
+    if (!canary.ok) {
+      emit({ t: "error", code: "firmenindex_vertraege_drift", fehlt: canary.fehlt, api_version: canary.api_version });
+    }
+  } catch (err) {
+    emit({ t: "error", code: "firmenindex_canary_fehler", fehler: String(err).slice(0, 200) });
+  }
+
   // Toolpacks aus der Konfig (keine Hardcodings): firmenbuch, künftig mehr.
   const TOOLPACKS: Record<string, (c: typeof cfg) => ((pi: any) => void)[]> = {
     firmenbuch: firmenbuchToolpack,

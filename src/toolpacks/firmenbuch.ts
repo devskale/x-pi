@@ -67,6 +67,67 @@ async function callFi(
   }
 }
 
+/** API-Lesen statt API-Wissen (Issue fb-agent-firmenindex-api-churn):
+ * Der Response-Vertrag lebt am Service — seit firmenindex 06c8394b
+ * maschinenlesbar unter `?e=index › bereiche[].vertraege[endpoint].schema`
+ * (pydantic-generiert, EINE Quelle für Index UND openapi). Hier: einmal pro
+ * Prozess lesen, kompakte Kurzfassung (_vertrag) an jedes Tool-Ergebnis
+ * hängen — der Agent liest den Vertrag zur Laufzeit aus dem Ergebnis statt
+ * aus einer gealterten Prompt-Kopie. Fail-open: Index unerreichbar →
+ * api_version:null, _vertrag:null — die Tools laufen weiter. */
+let vertragsCache: {
+  api_version: string | null;
+  version: string | null;
+  vertrag: (endpoint: string) => Record<string, unknown> | null;
+} | null = null;
+
+export async function ladeVertraege(
+  apiUrl: string,
+  token: string | null,
+): Promise<NonNullable<typeof vertragsCache>> {
+  if (vertragsCache) return vertragsCache;
+  try {
+    const idx = (await callFi(apiUrl, "index", {}, token)) as Record<string, any>;
+    const vertraege: Record<string, any> = {};
+    for (const b of idx?.bereiche ?? []) Object.assign(vertraege, b?.vertraege ?? {});
+    vertragsCache = {
+      api_version: idx?.agent_api_version ?? null,
+      version: idx?.version ?? null,
+      vertrag: (endpoint: string) => {
+        const s = vertraege[endpoint]?.schema;
+        if (!s) return null;
+        return {
+          endpoint,
+          quelle: "api?e=index › vertraege",
+          required: s.required ?? [],
+          felder: Object.keys(s.properties ?? {}),
+          semantik: String(s.description ?? "").slice(0, 600),
+        };
+      },
+    };
+  } catch {
+    vertragsCache = { api_version: null, version: null, vertrag: () => null };
+  }
+  return vertragsCache;
+}
+
+/** Drift-Canary (Issue #3): Kern-Endpunkte müssen einen vertraege-Vertrag im
+ * Index tragen + agent_api_version lesbar — Schema-Abweichung früh melden
+ * statt aus kaputten Produktions-Missionen zu erfahren. */
+export async function firmenindexVertragsCanary(cfg: FbPiKonfig): Promise<{
+  ok: boolean;
+  fehlt: string[];
+  api_version: string | null;
+  version: string | null;
+}> {
+  const api = cfg.tools.firmenindex.apiUrl;
+  const token = resolveFiToken(cfg.tools.firmenindex.tokenEnv, cfg.tools.firmenindex.tokenCommand);
+  const v = await ladeVertraege(api, token);
+  const braucht = ["gisa/{fn}", "firmen/{fn}/vertretung", "insolvenz/{fn}"];
+  const fehlt = braucht.filter((e) => !v.vertrag(e));
+  return { ok: fehlt.length === 0 && v.api_version !== null, fehlt, api_version: v.api_version, version: v.version };
+}
+
 export function firmenindexTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
   const API = cfg.tools.firmenindex.apiUrl;
   const TOKEN = resolveFiToken(cfg.tools.firmenindex.tokenEnv, cfg.tools.firmenindex.tokenCommand);
@@ -84,8 +145,8 @@ export function firmenindexTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
     description:
       "Vertretungsbefugte Personen einer Firma laut Firmenindex zum Stichtag. " +
       "fn = Firmenbuchnummer (z.B. '195777h'). stichtag = 'YYYY-MM-DD' (Pflicht; " +
-      "i.d.R. das Projektdatum/Öffnungsdatum). Liefert {fn, stichtag, firma, " +
-      "vertretungsbefugte[{name, funktion, seit, bis, befugnis}], vertretungsregel}.",
+      "i.d.R. das Projektdatum/Öffnungsdatum). Felder des Ergebnisses laut " +
+      "_vertrag im Ergebnis (aus api?e=index › vertraege['firmen/{fn}/vertretung']).",
     parameters: Type.Object({
       fn: Type.String({ description: "Firmenbuchnummer, z.B. 195777h" }),
       stichtag: Type.String({ description: "Stichtag YYYY-MM-DD" }),
@@ -94,7 +155,9 @@ export function firmenindexTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
       emit({ t: "tool_call", name: "firmenindex_vertretung", params });
       let out: unknown;
       try {
-        out = await callFi(API, `firmen/${params.fn}/vertretung`, { stichtag: params.stichtag }, TOKEN, throttle);
+        const raw = await callFi(API, `firmen/${params.fn}/vertretung`, { stichtag: params.stichtag }, TOKEN, throttle);
+        const v = await ladeVertraege(API, TOKEN);
+        out = { ...(raw as object), api_version: v.api_version, _vertrag: v.vertrag("firmen/{fn}/vertretung") };
         emit({ t: "tool_result", name: "firmenindex_vertretung", ok: !((out as any)?.error) });
       } catch (err) {
         out = { error: String(err).slice(0, 200) };
@@ -152,7 +215,9 @@ export function firmenindexTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
       emit({ t: "tool_call", name: "insolvenz_abrufen", params });
       let out: unknown;
       try {
-        out = await callFi(API, `insolvenz/${params.fn}`, {}, TOKEN, throttle);
+        const rawIns = await callFi(API, `insolvenz/${params.fn}`, {}, TOKEN, throttle);
+        const vIns = await ladeVertraege(API, TOKEN);
+        out = { ...(rawIns as object), api_version: vIns.api_version, _vertrag: vIns.vertrag("insolvenz/{fn}") };
         emit({
           t: "tool_result",
           name: "insolvenz_abrufen",
@@ -171,12 +236,10 @@ export function firmenindexTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
     name: "gisa_abrufen",
     label: "GISA-Gewerbeberechtigungen (Register)",
     description:
-      "GISA-Registerabgleich: Gewerbeberechtigungen einer FN (dreiwertig: " +
-      "count -1 = Abgleich läuft → optional live=true treibt ihn an; " +
-      "0 + amtlich_leer = amtlich kein Eintrag (GÜLTIGES Ergebnis); " +
-      ">=1 = vollständig mit gisazahl/wortlaut/seit/ruhend). Liefert " +
-      "{fn, count, amtlich_leer, vollstaendig, erhoben_am, negativ_cache_bis, " +
-      "gewerbe[]}. RUHEND 1:1 übernehmen, nichts werten.",
+      "GISA-Registerabgleich: Gewerbeberechtigungen einer FN. Antwort-Vertrag " +
+      "(dreiwertiger count u.a.) steht AUTHORITATIV im _vertrag-Feld des " +
+      "Ergebnisses (aus api?e=index › vertraege['gisa/{fn}']) — Folge ihm. " +
+      "RUHEND 1:1 übernehmen, nichts werten.",
     parameters: Type.Object({
       fn: Type.String({ description: "Firmenbuchnummer, z.B. 127011g" }),
       live: Type.Optional(Type.Boolean({ description: "true = Abgleich anstoßen (bei count -1; einmalig)" })),
@@ -186,13 +249,15 @@ export function firmenindexTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
       if (!TOKEN) {
         return { content: [{ type: "text", text: "FEHLER: FI_AGENT_TOKEN nicht gesetzt — Registerabfrage verweigert" }], details: {} };
       }
-      const out = (await callFi(
+      const raw = (await callFi(
         API,
         `gisa/${params.fn}`,
         params.live ? { live: "1" } : {},
         TOKEN,
         throttle,
       )) as any;
+      const v = await ladeVertraege(API, TOKEN);
+      const out = { ...raw, api_version: v.api_version, _vertrag: v.vertrag("gisa/{fn}") };
       const count = out?.count;
       const ok = typeof count === "number" && count >= 0;
       emit({ t: "tool_result", name: "gisa_abrufen", ok, count });
