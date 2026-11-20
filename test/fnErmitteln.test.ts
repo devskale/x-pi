@@ -4,8 +4,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
-import path from "node:path";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path, { join } from "node:path";
 import { fnErmitteln, resolveFnViaSearch } from "../src/toolpacks/firmenbuch.js";
 
 const BASE = path.join("/tmp", `xpi-fn-test-${Date.now()}`);
@@ -107,14 +108,6 @@ test("resolveFnViaSearch: nur exakter Namensmatch, eindeutig", () => {
 test.after(() => rmSync(BASE, { recursive: true, force: true }));
 
 // Validierungsfund 26.10.: meta.fn mit Leerzeichen ("FN 274413 z")
-import { test } from "node:test";
-import { mkdirSync } from "node:fs";
-import assert from "node:assert/strict";
-import { fnErmitteln } from "../src/toolpacks/firmenbuch.js";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 test("fn_ermitteln: FN 274413 z (Leerzeichen) wird normalisiert erkannt", () => {
   const base = mkdtempSync(join(tmpdir(), "fntest-"));
   const bDir = join(base, "P", "B", "X GmbH");
