@@ -13,7 +13,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "^1.4.0",
+    "@earendil-works/pi-coding-agent": "^1.6.0",
     "@sinclair/typebox": "^0.34.52"
   },
   "devDependencies": {
