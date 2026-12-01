@@ -12,6 +12,10 @@ export interface Mission {
   userPrompt(params: MissionJob): string;
   bericht: { required: string[]; fnNullable: boolean };
   schreiben: { fakt: string; enabled: boolean };
+  /** Kern-Werkzeugfamilien der Mission (status, kontext, gliederung, schreiben); null = alle. */
+  werkzeuge: string[] | null;
+  /** Toolpacks der Mission (z. B. firmenbuch); null = die der Konfig, [] = keine. */
+  toolpacks: string[] | null;
 }
 
 export interface MissionJob {
@@ -92,6 +96,8 @@ export function ladeMissionen(dir: string): Map<string, Mission> {
         fakt: String(cfgAny.schreiben?.fakt ?? fakt),
         enabled: cfgAny.schreiben?.enabled !== false,
       },
+      werkzeuge: Array.isArray(cfgAny.werkzeuge) ? cfgAny.werkzeuge.map(String) : null,
+      toolpacks: Array.isArray(cfgAny.toolpacks) ? cfgAny.toolpacks.map(String) : null,
     });
   }
   return out;

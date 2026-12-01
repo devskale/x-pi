@@ -117,6 +117,11 @@ test("Mission dok_gliederung: geladen, drei Schritte, schreibt nicht, ohne bidde
   assert.match(m.systemPrompt, /lose Aneinanderreihung/i);
   assert.ok(!/aab_sektionen/i.test(m.systemPrompt), "kein AAB-Name — gültig für alle gegliederten Dokumente");
   assert.deepEqual(m.bericht.required, ["datei", "zeilen_gesamt", "sektionen", "quelle", "unsicherheiten"]);
+  assert.deepEqual(m.werkzeuge, ["status", "kontext", "gliederung"], "Werkzeugoberfläche je Mission — nur was sie braucht");
+  assert.deepEqual(m.toolpacks, []);
+  const gf = ladeMissionen("missionen").get("gf_stand")!;
+  assert.equal(gf.werkzeuge, null, "ohne Angabe: alle Kern-Werkzeuge (bisheriges Verhalten)");
+  assert.equal(gf.toolpacks, null, "ohne Angabe: Toolpacks der Konfig");
 
   const jobA = { fakt: "dok_gliederung", project: "Brandschutzschaum", dokument: "AAB.pdf", model: "tu@qwen-3.8-27b" };
   assert.ok(isMissionJob(jobA));

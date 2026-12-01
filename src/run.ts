@@ -84,16 +84,32 @@ async function main(): Promise<number> {
     emit({ t: "error", code: "firmenindex_canary_fehler", fehler: String(err).slice(0, 200) });
   }
 
-  // Toolpacks aus der Konfig (keine Hardcodings): firmenbuch, künftig mehr.
+  // Werkzeugoberfläche je Mission: Kern-Familien + Toolpacks (Konfig, keine Hardcodings).
+  // Eine Mission führt nur die Werkzeuge mit, die sie braucht — jedes zusätzliche Schema
+  // ist eine Schema-Kompatibilitätsfläche (2026-12-01: gemini lehnt patternProperties ab,
+  // das lag im Schreib-Werkzeug, das dok_gliederung nie aufruft).
+  const KERN: Record<string, () => ((pi: any) => void)[]> = {
+    status: () => [statusTool],
+    kontext: () => [kontextTools(cfg)],
+    gliederung: () => [gliederungTools(cfg)],
+    schreiben: () => [schreibenTool(cfg, VERSION)],
+  };
   const TOOLPACKS: Record<string, (c: typeof cfg) => ((pi: any) => void)[]> = {
     firmenbuch: firmenbuchToolpack,
   };
-  const toolpackFactories = cfg.toolpacks.flatMap((name) => TOOLPACKS[name]?.(cfg) ?? []);
-  if (toolpackFactories.length === 0 && cfg.toolpacks.length > 0) {
-    emit({ t: "error", code: "toolpacks_unavailable", wanted: cfg.toolpacks });
+  const werkzeugNamen = mission.werkzeuge ?? Object.keys(KERN);
+  const unbekannt = werkzeugNamen.filter((name) => !(name in KERN));
+  if (unbekannt.length > 0) {
+    emit({ t: "error", code: "werkzeuge_unavailable", wanted: unbekannt, verfuegbar: Object.keys(KERN) });
     return 1;
   }
-  const extensionFactories = [statusTool, kontextTools(cfg), gliederungTools(cfg), schreibenTool(cfg, VERSION), ...toolpackFactories];
+  const toolpackNamen = mission.toolpacks ?? cfg.toolpacks;
+  const toolpackFactories = toolpackNamen.flatMap((name) => TOOLPACKS[name]?.(cfg) ?? []);
+  if (toolpackFactories.length === 0 && toolpackNamen.length > 0) {
+    emit({ t: "error", code: "toolpacks_unavailable", wanted: toolpackNamen });
+    return 1;
+  }
+  const extensionFactories = [...werkzeugNamen.flatMap((name) => KERN[name]!()), ...toolpackFactories];
 
   // Isoliert: keine Extensions/Skills/Vorlagen/AGENTS.md der aufrufenden Person — der
   // Missionsprompt ist die ganze Anweisung, die Werkzeuge kommen inline (missionsLoaderOptionen).
