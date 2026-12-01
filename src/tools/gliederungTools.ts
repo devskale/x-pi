@@ -151,7 +151,13 @@ export function gliederungTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
         "den Bericht. Deine LETZTE Nachricht ist GENAU dieser JSON — nichts davor/danach.",
       parameters: Type.Object({ ...dokumentParams }),
       execute: async (_id, params) =>
-        sicher("dok_gliederung_abschliessen", params, () => abschliessen(standFür(params))),
+        sicher("dok_gliederung_abschliessen", params, () => {
+          const bericht = abschliessen(standFür(params));
+          // Der Bericht ist das Ergebnis der ENGINE, nicht das, was das Modell am Ende
+          // abtippt: run.ts liest ihn hier (Maschinen-Bericht schlägt den Modelltext).
+          (globalThis as Record<string, unknown>).__xpi_maschinen_ergebnis = bericht;
+          return bericht;
+        }),
     });
 
     pi.registerTool({

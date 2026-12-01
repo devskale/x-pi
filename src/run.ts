@@ -177,8 +177,13 @@ async function main(): Promise<number> {
       emit({ t: "error", code: "leere_antwort", versuch, weiter: true });
       await session.prompt(`Weiter: Setze die Mission ${mission.fakt} fort, wo du aufgehört hast. Schließe mit dem verlangten Abschluss-JSON.`);
     }
-    const antwort = session.getLastAssistantText();
-    emit({ t: "bericht", text: antwort });
+    // Maschinen-Bericht (vom Abschluss-Werkzeug gesetzt) schlägt den Modelltext: kleine
+    // Modelle tippen das Abschluss-JSON unvollständig oder gar nicht ab (2026-12-01:
+    // gemini lieferte 8/11 markiert, dann einen leeren Stream).
+    const maschinenBericht = (globalThis as Record<string, unknown>).__xpi_maschinen_ergebnis as Record<string, unknown> | undefined;
+    const modellText = session.getLastAssistantText();
+    const antwort = maschinenBericht ? JSON.stringify(maschinenBericht) : modellText;
+    emit({ t: "bericht", text: antwort, quelle: maschinenBericht ? "werkzeug" : "modell", modell_text_laenge: modellText?.length ?? 0 });
     const validiert = validiereBericht(antwort, mission);
     emit({ t: "bericht_valid", ok: validiert.ok, fehler: validiert.fehler || undefined });
     const bericht_ok = validiert.ok;
