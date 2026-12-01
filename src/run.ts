@@ -33,6 +33,9 @@ const VERSION = (() => {
   }
 })();
 
+/** Wie oft bei einer leeren Modellantwort nachgesetzt wird, bevor der Lauf als leer gilt. */
+export const LEER_VERSUCHE = 2;
+
 function parseArgs(argv: string[]): { selftest: boolean; jobJson: string | null } {
   const selftest = argv.includes("--selftest");
   let jobJson: string | null = null;
@@ -168,6 +171,12 @@ async function main(): Promise<number> {
 
   try {
     await session.prompt(mission.userPrompt(job));
+    // Leere Modellantwort mitten in der Arbeit (Billig-Modelle, Gateway-503 als leerer
+    // Stream): bis zu LEER_VERSUCHE mal „Weiter“ — danach gilt der Lauf als leer.
+    for (let versuch = 1; versuch <= LEER_VERSUCHE && !session.getLastAssistantText()?.trim(); versuch++) {
+      emit({ t: "error", code: "leere_antwort", versuch, weiter: true });
+      await session.prompt(`Weiter: Setze die Mission ${mission.fakt} fort, wo du aufgehört hast. Schließe mit dem verlangten Abschluss-JSON.`);
+    }
     const antwort = session.getLastAssistantText();
     emit({ t: "bericht", text: antwort });
     const validiert = validiereBericht(antwort, mission);
