@@ -48,7 +48,7 @@ export type GliederungsStand = {
 export type UeberschriftKandidat = { zeile: number; ebene: number; titel: string };
 export type VerzeichnisEintrag = { nummer: string; titel: string };
 
-const TOC_LEADER_RE = /\.{5,}\s*\d{1,3}\s*$/;
+const TOC_LEADER_RE = /\.{5,}\s*(?:\d{1,3})?\s*$/;
 const NUMBERED_RE = /^(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+(\S.*)$/;
 const MARKDOWN_RE = /^(#{1,6})\s+(\S.*)$/;
 
