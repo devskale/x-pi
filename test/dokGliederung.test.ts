@@ -398,3 +398,21 @@ test("Werkzeuge: Verzeichnis → Planen → Markieren (mit Korrektur) → Abschl
   const r = await kt.find((d) => d.name === "dok_lesen")!.execute("id", { ...aab, zeile_von: z5, zeile_bis: z5 + 1, mit_zeilennummern: true });
   assert.ok(r.content[0].text.endsWith(`L${z5} | 5. EIGNUNG\nL${z5 + 1} | 5.1. Allgemeines`));
 });
+
+test("Werkzeug-Schemata sind Gemini-kompatibel: kein `const`/`anyOf` (FunctionDeclaration-Validierung lehnt sie ab)", async () => {
+  const { statusTool } = await import("../src/tools/status.js");
+  const { schreibenTool } = await import("../src/tools/schreiben.js");
+  const cfg = ladeKonfig({ X_PI_OFS_BASE: BASE, X_PI_FAKT_URL: "http://fakt.test/write" }, "/gibt/es/nicht");
+  const defs = [
+    ...fange((pi: any) => statusTool(pi)),
+    ...fange((pi: any) => kontextTools(cfg as any)(pi)),
+    ...fange((pi: any) => gliederungTools(cfg as any)(pi)),
+    ...fange((pi: any) => schreibenTool(cfg as any, "0.0.0-test")(pi)),
+  ];
+  assert.ok(defs.length >= 10);
+  for (const def of defs) {
+    const schema = JSON.stringify(def.parameters);
+    assert.ok(!/"const"/.test(schema), `${def.name}: const im Schema`);
+    assert.ok(!/"anyOf"/.test(schema), `${def.name}: anyOf im Schema`);
+  }
+});

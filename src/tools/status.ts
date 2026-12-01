@@ -15,7 +15,8 @@ export function statusTool(pi: ExtensionAPI): void {
       'level: "info" | "warn" | "error". Für Zwischenstände, Funde, Entscheidungen.',
     parameters: Type.Object({
       text: Type.String({ description: "Kurze Statusmeldung (Deutsch)" }),
-      level: Type.Optional(Type.Union([Type.Literal("info"), Type.Literal("warn"), Type.Literal("error")])),
+      // enum statt anyOf/const-Literale: Gemini FunctionDeclaration lehnt `const` ab (2026-12-01).
+      level: Type.Optional(Type.String({ enum: ["info", "warn", "error"], description: '"info" | "warn" | "error"' })),
     }),
     execute: async (_id, params) => {
       const level = (params.level ?? "info") as string;
