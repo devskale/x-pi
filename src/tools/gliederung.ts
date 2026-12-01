@@ -82,18 +82,28 @@ export const zeilenNummer = (line: string): string | null =>
  * Kandidaten für Schritt 1: Verzeichniseinträge (Zeilen mit Punktführern, einstellige Nummer)
  * und Markdown-Überschriften (mit Ebene) außerhalb des Verzeichnisblocks.
  */
-export function kandidaten(lines: string[]): { verzeichnis: VerzeichnisEintrag[]; ueberschriften: UeberschriftKandidat[] } {
+export function kandidaten(lines: string[]): {
+  verzeichnis: VerzeichnisEintrag[];
+  /** Verzeichnis mit Punktführern OHNE Nummern (LgU: „Stammdaten……“) — nur die Titel. */
+  verzeichnis_titel: string[];
+  ueberschriften: UeberschriftKandidat[];
+} {
   const verzeichnis: VerzeichnisEintrag[] = [];
+  const verzeichnisTitel: string[] = [];
   const seen = new Set<string>();
   let tocVon = -1;
   let tocBis = -1;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     if (!TOC_LEADER_RE.test(line)) continue;
-    const match = NUMBERED_RE.exec(line.replace(/\.{5,}.*$/, "").trim());
-    if (!match || match[1]!.includes(".") || seen.has(match[1]!)) continue;
-    seen.add(match[1]!);
-    verzeichnis.push({ nummer: match[1]!, titel: match[2]!.trim() });
+    const head = line.replace(/\.{5,}.*$/, "").trim();
+    const match = NUMBERED_RE.exec(head);
+    if (match && !match[1]!.includes(".") && !seen.has(match[1]!)) {
+      seen.add(match[1]!);
+      verzeichnis.push({ nummer: match[1]!, titel: match[2]!.trim() });
+    } else if (!match && head.length >= 3 && head.length <= 80) {
+      verzeichnisTitel.push(head);
+    }
     if (tocVon === -1) tocVon = i;
     tocBis = i;
   }
@@ -103,7 +113,7 @@ export function kandidaten(lines: string[]): { verzeichnis: VerzeichnisEintrag[]
     const match = MARKDOWN_RE.exec(lines[i]!.trim());
     if (match) ueberschriften.push({ zeile: i + 1, ebene: match[1]!.length, titel: match[2]!.trim() });
   }
-  return { verzeichnis, ueberschriften };
+  return { verzeichnis, verzeichnis_titel: verzeichnisTitel, ueberschriften };
 }
 
 /**
@@ -111,7 +121,7 @@ export function kandidaten(lines: string[]): { verzeichnis: VerzeichnisEintrag[]
  * sonst Überschriften-Kandidaten einer Ebene (die häufigste), sonst der Agent (`anzahl`).
  */
 export function planen(stand: GliederungsStand, agent: { anzahl?: number; titel?: string[] } = {}): GeplanteGliederung {
-  const { verzeichnis, ueberschriften } = kandidaten(stand.lines);
+  const { verzeichnis, verzeichnis_titel: verzeichnisTitel, ueberschriften } = kandidaten(stand.lines);
   if (verzeichnis.length >= 3) {
     stand.geplant = {
       anzahl: verzeichnis.length,
@@ -125,6 +135,10 @@ export function planen(stand: GliederungsStand, agent: { anzahl?: number; titel?
     // Der Agent hat entschieden (lose Aneinanderreihung, Auswahl aus den Überschriften) — das gewinnt.
     const anzahl = agent.anzahl!;
     stand.geplant = { anzahl, titel: Array.from({ length: anzahl }, (_, i) => (agent.titel ?? [])[i] ?? ""), nummern: null, quelle: "agent" };
+    return stand.geplant;
+  }
+  if (verzeichnisTitel.length >= 3) {
+    stand.geplant = { anzahl: verzeichnisTitel.length, titel: verzeichnisTitel, nummern: null, quelle: "verzeichnis" };
     return stand.geplant;
   }
   if (ueberschriften.length >= 3) {

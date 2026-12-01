@@ -77,7 +77,7 @@ export function gliederungTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
         sicher("dok_verzeichnis", params, () => {
           const stand = standFür(params);
           const listung = kandidaten(stand.lines);
-          const geplant = listung.verzeichnis.length >= 3 ? planen(stand) : null;
+          const geplant = listung.verzeichnis.length >= 3 || listung.verzeichnis_titel.length >= 3 ? planen(stand) : null;
           return {
             ok: true,
             datei: stand.datei,
@@ -86,11 +86,14 @@ export function gliederungTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
             zeilen_gesamt: stand.lines.length,
             frontmatter_zeilen: stand.frontmatter_zeilen,
             verzeichnis_eintraege: listung.verzeichnis,
+            verzeichnis_titel: listung.verzeichnis_titel,
             ueberschriften: listung.ueberschriften.slice(0, 60),
             geplant,
             hinweis: geplant
-              ? "Anzahl steht fest: jetzt Segment für Segment mit dok_segment_markieren markieren (1 … " + geplant.anzahl + ")."
-              : "Kein nummeriertes Verzeichnis — Hauptsegmente aus den Überschriften/dem Text bestimmen, dann dok_gliederung_planen(anzahl, titel).",
+              ? geplant.nummern
+                ? "Anzahl steht fest (nummeriertes Verzeichnis): jetzt Segment für Segment mit dok_segment_markieren markieren (1 … " + geplant.anzahl + "), titel/nummer_im_dokument aus verzeichnis_eintraege."
+                : "Anzahl steht fest (Verzeichnis ohne Nummern): jetzt Segment für Segment mit dok_segment_markieren markieren (1 … " + geplant.anzahl + "), titel aus verzeichnis_titel — die Zeile muss den Titel tragen."
+              : "Kein Verzeichnis — Hauptsegmente aus den Überschriften/dem Text bestimmen, dann dok_gliederung_planen(anzahl, titel).",
           };
         }),
     });

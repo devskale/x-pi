@@ -206,7 +206,15 @@ test("Kandidaten + Planen: nummeriertes Verzeichnis gewinnt, sonst Überschrifte
   assert.deepEqual(lgu.geplant?.titel, ["Liste geeigneter Unternehmen - LgU ®", "UNTERNEHMENSPROFIL - EIGNUNGSNACHWEISE", "Inhaltsverzeichnis", "Stammdaten", "Befugnis", "Zuverlässigkeit"], "alle ##-Überschriften — welchen davon Hauptsegmente sind, entscheidert der Agent (hier: Planen mit eigener Liste)");
 
   const sammel = stand(SAMMEL);
-  assert.deepEqual(kandidaten(sammel.lines), { verzeichnis: [], ueberschriften: [] }, "lose Aneinanderreihung ohne Kandidaten");
+  assert.deepEqual(kandidaten(sammel.lines), { verzeichnis: [], verzeichnis_titel: [], ueberschriften: [] }, "lose Aneinanderreihung ohne Kandidaten");
+  // LgU in der pdfplumber-Fassung: Verzeichnis mit Punktführern OHNE Nummern.
+  const lguPlain = stand(["Inhaltsverzeichnis", "Stammdaten...... 2", "Befugnis...... 3", "Zuverlässigkeit...... 5", "", "Stammdaten", "FN 1", "Befugnis", "GISA"].join("\n"));
+  const kp = kandidaten(lguPlain.lines);
+  assert.deepEqual(kp.verzeichnis_titel, ["Stammdaten", "Befugnis", "Zuverlässigkeit"]);
+  const gp = planen(lguPlain);
+  assert.equal(gp.quelle, "verzeichnis");
+  assert.equal(gp.nummern, null);
+  assert.equal(markieren(lguPlain, { zeile_start: 5, titel: "Stammdaten" }).ok, true, "Titel aus dem nummernlosen Verzeichnis genügt");
   const geplant = planen(sammel, { anzahl: 3, titel: ["Firmenbuchauszug", "Strafregisterbescheinigung", "Sozialversicherungsbescheinigung"] });
   assert.equal(geplant.quelle, "agent");
   assert.equal(geplant.anzahl, 3);
