@@ -1,0 +1,14 @@
+{
+  "$comment": "Mission dok_gliederung — Segmentbaum eines Dokuments finden (gültig für jedes in Segmente gegliederte Dokument: nummerierte Vorlage wie eine Ausschreibung, Überschriften wie ein LgU-Unternehmensprofil, lose Aneinanderreihung wie ein Sammeldok). Drei Schritte mit Werkzeugen: dok_verzeichnis (Kandidaten, Anzahl) → Schleife dok_segment_markieren (Anfang je Segment, sofort geprüft) → dok_gliederung_abschliessen (Segmente Start/Ende + Baum). Gemacht für kleine Modelle: jeder Schritt ist klein und korrigierbar. Kein Schreibzugriff — der Bericht ist das Ergebnis. userPrompt-Platzhalter: {project} {bidder_hinweis} {dokument}.",
+  "fakt": "dok_gliederung",
+  "name": "Dokument-Gliederung finden",
+  "promptFile": "dokGliederung.prompt.md",
+  "userPrompt": "Job: Mission dok_gliederung für das Dokument in Projekt \"{project}\". {bidder_hinweis}{dokument_hinweis} Beginne jetzt mit Schritt 1 (dok_verzeichnis).",
+  "bidderHinweis": "Bieter: {bidder} (Dokument im B-Verzeichnis). ",
+  "bidderHinweisFehlend": "Dokument im A-Verzeichnis. ",
+  "bericht": {
+    "required": ["datei", "zeilen_gesamt", "sektionen", "quelle", "unsicherheiten"],
+    "fnNullable": true
+  },
+  "schreiben": { "fakt": "dok_gliederung", "enabled": false }
+}

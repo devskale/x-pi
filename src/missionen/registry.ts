@@ -37,8 +37,9 @@ export function isMissionJob(x: unknown): x is MissionJob {
   );
 }
 
+/** Platzhalter füllen; unbekannte Platzhalter (die *_hinweis-Texte) bleiben stehen für ihren eigenen Schritt. */
 function fill(template: string, vars: Record<string, string>): string {
-  return template.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? "");
+  return template.replace(/\{(\w+)\}/g, (match, k: string) => vars[k] ?? match);
 }
 
 export function ladeMissionen(dir: string): Map<string, Mission> {
@@ -65,22 +66,23 @@ export function ladeMissionen(dir: string): Map<string, Mission> {
       name: String(cfg.name ?? fakt),
       systemPrompt,
       userPrompt: (p) => {
+        // Grund-Variablen (füllen den Text) und Hinweis-Texte (ersetzen ihren Platzhalter
+        // NUR wenn der Job den Wert trägt) — frühere Versionen füllten `{fn_hinweis}` schon
+        // beim fill() mit der „mit fn“-Variante, auch wenn fn fehlte.
         const vars: Record<string, string> = {
           project: p.project,
           bidder: p.bidder ?? "",
           fn: p.fn ?? "",
           stichtag: p.stichtag ?? "",
           dokument: p.dokument ?? "",
-          fn_hinweis: fill(String(cfgAny.fnHinweis ?? ""), { fn: p.fn ?? "" }),
-          fn_hinweis_fehlend: String(cfgAny.fnHinweisFehlend ?? ""),
-          stichtag_hinweis: fill(String(cfgAny.stichtagHinweis ?? ""), { stichtag: p.stichtag ?? "" }),
-          stichtag_hinweis_fehlend: String(cfgAny.stichtagHinweisFehlend ?? ""),
-          dokument_hinweis: p.dokument ? `Dokument: ${p.dokument}.` : "Dokument: FEHLT — Job abbrechen (Mission braucht dokument).",
         };
+        const hinweis = (mit: string, fehlend: string, da: boolean): string =>
+          da ? fill(mit, vars) : fehlend;
         return fill(String(cfgAny.userPrompt ?? "Job {fakt} für {bidder} in {project}. Beginne jetzt."), vars)
-          .replace("{fn_hinweis}", p.fn ? vars.fn_hinweis : vars.fn_hinweis_fehlend)
-          .replace("{stichtag_hinweis}", p.stichtag ? vars.stichtag_hinweis : vars.stichtag_hinweis_fehlend)
-          .replace("{dokument_hinweis}", vars.dokument_hinweis);
+          .replace("{fn_hinweis}", hinweis(String(cfgAny.fnHinweis ?? ""), String(cfgAny.fnHinweisFehlend ?? ""), Boolean(p.fn)))
+          .replace("{stichtag_hinweis}", hinweis(String(cfgAny.stichtagHinweis ?? ""), String(cfgAny.stichtagHinweisFehlend ?? ""), Boolean(p.stichtag)))
+          .replace("{bidder_hinweis}", hinweis(String(cfgAny.bidderHinweis ?? ""), String(cfgAny.bidderHinweisFehlend ?? ""), Boolean(p.bidder)))
+          .replace("{dokument_hinweis}", p.dokument ? `Dokument: ${p.dokument}.` : "Dokument: FEHLT — Job abbrechen (Mission braucht dokument).");
       },
       bericht: {
         required: Array.isArray(cfgAny.bericht?.required) ? cfgAny.bericht.required : [],

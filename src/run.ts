@@ -14,6 +14,7 @@ import { emit } from "./protokoll.js";
 import { edgeProviderConfig, resolveGatewayToken } from "./provider.js";
 
 import { kontextTools } from "./tools/kontext.js";
+import { gliederungTools } from "./tools/gliederungTools.js";
 import { statusTool } from "./tools/status.js";
 import { schreibenTool } from "./tools/schreiben.js";
 import { ladeKonfig } from "./konfig.js";
@@ -91,7 +92,7 @@ async function main(): Promise<number> {
     emit({ t: "error", code: "toolpacks_unavailable", wanted: cfg.toolpacks });
     return 1;
   }
-  const extensionFactories = [statusTool, kontextTools(cfg), schreibenTool(cfg, VERSION), ...toolpackFactories];
+  const extensionFactories = [statusTool, kontextTools(cfg), gliederungTools(cfg), schreibenTool(cfg, VERSION), ...toolpackFactories];
 
   const loader = new DefaultResourceLoader({
     cwd: process.cwd(),

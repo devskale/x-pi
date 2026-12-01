@@ -50,12 +50,14 @@ const FRONTMATTER = /^---\n[\s\S]*?\n---\n/;
 const stripFrontmatter = (text: string): string => text.replace(FRONTMATTER, "");
 const frontmatterZeilen = (raw: string, text: string): number => raw.split("\n").length - text.split("\n").length;
 
-/** Seitenmarker `<!-- page N -->` mit Position. */
+/** Seitenmarker `<!-- page N -->` (pdfplumber) oder `--- Seite N ---` (docling) mit Position. */
+export const PAGE_MARKER = /<!-- page (\d+) -->|^--- Seite (\d+) ---/gm;
+
 export function seitenMarkierungen(text: string): Array<{ nr: number; idx: number }> {
   const marks: Array<{ nr: number; idx: number }> = [];
-  const page = /<!-- page (\d+) -->/g;
+  const page = new RegExp(PAGE_MARKER.source, "gm");
   let m: RegExpExecArray | null;
-  while ((m = page.exec(text)) !== null) marks.push({ nr: Number(m[1]), idx: m.index });
+  while ((m = page.exec(text)) !== null) marks.push({ nr: Number(m[1] ?? m[2]), idx: m.index });
   return marks;
 }
 
