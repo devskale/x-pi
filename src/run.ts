@@ -21,6 +21,7 @@ import { ladeKonfig } from "./konfig.js";
 import { validiereBericht } from "./bericht.js";
 import { firmenbuchToolpack } from "./toolpacks/firmenbuch.js";
 import { missionsLoaderOptionen } from "./missionen/loader.js";
+import { WATCHDOG_DEFAULTS, installFetchWatchdog } from "./watchdog.js";
 import { isMissionJob, ladeMissionen } from "./missionen/registry.js";
 
 // Versions-Drift vermeiden (Vorfall: run.ts sagte 0.2.0 während package.json
@@ -135,6 +136,19 @@ async function main(): Promise<number> {
     emit({ t: "error", code: "model_not_registered", provider: cfg.provider.id, model: modelId });
     return 1; // harter Fehler, kein stiller Fallback
   }
+
+  // Streaming-Modelle melden sich in Sekunden: ohne Byte innerhalb der Frist gilt der Aufruf
+  // als gewedged und wird abgebrochen (X_PI_WATCHDOG_IDLE_MS / X_PI_WATCHDOG_MAX_MS).
+  const zahlAusEnv = (name: string, fallback: number): number => {
+    const raw = process.env[name]?.trim();
+    const n = raw ? Number(raw) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  };
+  installFetchWatchdog({
+    idleMs: zahlAusEnv("X_PI_WATCHDOG_IDLE_MS", WATCHDOG_DEFAULTS.idleMs),
+    maxMs: zahlAusEnv("X_PI_WATCHDOG_MAX_MS", WATCHDOG_DEFAULTS.maxMs),
+    onStall: (info) => emit({ t: "error", code: "call_stalled", grund: info.grund, laufe_ms: info.laufe_ms }),
+  });
 
   const { session } = await createAgentSession({
     resourceLoader: loader,
