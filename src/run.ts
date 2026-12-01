@@ -102,11 +102,13 @@ async function main(): Promise<number> {
   });
   await loader.reload();
 
+  // Job-Modell (A/B-Vergleiche, Playground) schlägt das Konfig-Modell; ID bleibt der Provider.
+  const modelId = typeof job.model === "string" && job.model.trim() ? job.model.trim() : cfg.provider.model;
   const modelRuntime = await ModelRuntime.create();
-  modelRuntime.registerProvider(cfg.provider.id, edgeProviderConfig(cfg));
-  const model = modelRuntime.getModel(cfg.provider.id, cfg.provider.model);
+  modelRuntime.registerProvider(cfg.provider.id, edgeProviderConfig(cfg, modelId === cfg.provider.model ? [] : [modelId]));
+  const model = modelRuntime.getModel(cfg.provider.id, modelId);
   if (!model) {
-    emit({ t: "error", code: "model_not_registered", provider: cfg.provider.id, model: cfg.provider.model });
+    emit({ t: "error", code: "model_not_registered", provider: cfg.provider.id, model: modelId });
     return 1; // harter Fehler, kein stiller Fallback
   }
 
@@ -127,7 +129,7 @@ async function main(): Promise<number> {
     }
   });
 
-  (globalThis as any).__fbpi_job_id = `${job.project}@${job.bidder}@${Date.now()}`;
+  (globalThis as any).__fbpi_job_id = `${job.project}@${job.bidder ?? "A"}@${Date.now()}`;
   emit({
     t: "job_start",
     agent: `x-pi@${VERSION}`,
@@ -136,7 +138,7 @@ async function main(): Promise<number> {
     job,
     model: {
       provider: cfg.provider.id,
-      id: cfg.provider.model,
+      id: modelId,
       thinking: cfg.provider.thinking,
       baseUrl: cfg.provider.baseUrl.replace(/^https?:\/\//, "").split("/")[0],
     },

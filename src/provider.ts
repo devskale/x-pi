@@ -28,25 +28,33 @@ export function resolveGatewayToken(tokenEnv: string, tokenCommand: string[]): s
   );
 }
 
-/** ProviderConfig aus der Konfig (auch für Tests/Ausleihe). */
-export function edgeProviderConfig(cfg: Pick<FbPiKonfig, "provider">) {
+/**
+ * ProviderConfig aus der Konfig (auch für Tests/Ausleihe). `weitereModelle` = Job-Overrides
+ * (A/B-Läufe): das Gateway kennt jedes `provider@model`, die SDK braucht aber einen
+ * Modelleintrag — dieselben Fähigkeiten und Limits wie das Konfig-Modell (das ist der
+ * Betriebsrahmen, nicht die Upstream-Spezifikation).
+ */
+export function edgeProviderConfig(
+  cfg: Pick<FbPiKonfig, "provider">,
+  weitereModelle: string[] = [],
+) {
+  const modellEintrag = (id: string) => ({
+    type: "chat" as const,
+    id,
+    name: id,
+    reasoning: true,
+    input: ["text"] as ("image" | "text")[],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: cfg.provider.contextWindow,
+    maxTokens: cfg.provider.maxTokens,
+  });
+  const ids = [...new Set([cfg.provider.model, ...weitereModelle.map((m) => m.trim()).filter(Boolean)])];
   return {
     name: `${cfg.provider.id} (${cfg.provider.model})`,
     baseUrl: cfg.provider.baseUrl,
     apiKey: `$${cfg.provider.tokenEnv}`,
     api: "openai-completions" as const,
-    models: [
-      {
-        type: "chat" as const,
-        id: cfg.provider.model,
-        name: cfg.provider.model,
-        reasoning: true,
-        input: ["text"] as ("image" | "text")[],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: cfg.provider.contextWindow,
-        maxTokens: cfg.provider.maxTokens,
-      },
-    ],
+    models: ids.map(modellEintrag),
   };
 }
 

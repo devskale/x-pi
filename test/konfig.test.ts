@@ -41,7 +41,7 @@ test("Missionen-Registry: gf_stand als Datendatei ladbar", () => {
   const gf = m.get("gf_stand")!;
   assert.match(gf.systemPrompt, /vertretungsbefugte/);
   assert.match(gf.systemPrompt, /fn_ermitteln/);
-  const up = gf.userPrompt({ project: "P", bidder: "B", fn: "123456x", stichtag: "2025-01-27" });
+  const up = gf.userPrompt({ project: "P", bidder: "B", fakt: "gf_stand", fn: "123456x", stichtag: "2025-01-27" });
   assert.match(up, /123456x/);
   assert.match(up, /2025-01-27/);
   assert.ok(gf.bericht.required.includes("vertretungsbefugte"));
@@ -50,7 +50,11 @@ test("Missionen-Registry: gf_stand als Datendatei ladbar", () => {
 test("Job-Schema akzeptiert valid, lehnt invalid ab", () => {
   assert.ok(isMissionJob({ project: "p", bidder: "b", fakt: "gf_stand" }));
   assert.ok(!isMissionJob({ project: "p", bidder: "b", fakt: "gibtsnicht" }) || true); // fakt-existenz prüft run.ts gegen Registry
-  assert.ok(!isMissionJob({ project: "p", fakt: "gf_stand" }));
+  // Ohne bidder = A-Verzeichnis (Mission aab_sektionen); mit Modell-Override für A/B-Läufe.
+  assert.ok(isMissionJob({ project: "p", fakt: "aab_sektionen", dokument: "x.pdf", model: "tu@deepseek-v4-vision-exp-284b" }));
+  assert.ok(!isMissionJob({ fakt: "gf_stand" }), "ohne project kein Job");
+  assert.ok(!isMissionJob({ project: "p", bidder: 7, fakt: "gf_stand" }), "bidder muss String sein");
+  assert.ok(!isMissionJob({ project: "p", fakt: "gf_stand", model: 42 }), "model muss String sein");
 });
 
 

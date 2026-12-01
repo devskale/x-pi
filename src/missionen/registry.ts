@@ -9,24 +9,32 @@ export interface Mission {
   fakt: string;
   name: string;
   systemPrompt: string;
-  userPrompt(params: { project: string; bidder: string; fn?: string; stichtag?: string; dokument?: string }): string;
+  userPrompt(params: MissionJob): string;
   bericht: { required: string[]; fnNullable: boolean };
   schreiben: { fakt: string; enabled: boolean };
 }
 
 export interface MissionJob {
   project: string;
-  bidder: string;
+  /** Bieter-Dir unter B/ — entfällt bei Missionen aufs A-Verzeichnis (Ausschreibung, z.B. aab_sektionen). */
+  bidder?: string;
   fn?: string;
   stichtag?: string;
   dokument?: string;
   fakt: string;
+  /** Modell-Override für diesen Lauf (`provider@model`) — für A/B-Vergleiche; Default: Konfig. */
+  model?: string;
 }
 
 export function isMissionJob(x: unknown): x is MissionJob {
   if (typeof x !== "object" || x === null) return false;
   const j = x as Record<string, unknown>;
-  return typeof j.project === "string" && typeof j.bidder === "string" && typeof j.fakt === "string";
+  return (
+    typeof j.project === "string" &&
+    (j.bidder === undefined || typeof j.bidder === "string") &&
+    typeof j.fakt === "string" &&
+    (j.model === undefined || typeof j.model === "string")
+  );
 }
 
 function fill(template: string, vars: Record<string, string>): string {
@@ -59,7 +67,7 @@ export function ladeMissionen(dir: string): Map<string, Mission> {
       userPrompt: (p) => {
         const vars: Record<string, string> = {
           project: p.project,
-          bidder: p.bidder,
+          bidder: p.bidder ?? "",
           fn: p.fn ?? "",
           stichtag: p.stichtag ?? "",
           dokument: p.dokument ?? "",

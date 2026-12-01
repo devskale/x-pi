@@ -2,12 +2,13 @@
  * Pfad-Sicherheit: keine '..'-Segmente, nur exakte Pfade unterhalb der
  * Projekt-/Bieter-Dirs. Phase 2 fügt das (einzige) Schreib-Tool hinzu. */
 
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import { emit } from "../protokoll.js";
 import { fnErmitteln, safeExecute } from "../toolpacks/firmenbuch.js";
+import { dokumentFenster, leseDokument } from "./dokument.js";
 
 import type { FbPiKonfig } from "../konfig.js";
 
@@ -34,79 +35,29 @@ export function kontextTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
     description:
       "Liest den Volltext eines Dokuments (PDF: bester .md-Zwilling in md/ — " +
       "der LÄNGSTE nicht-leere, OCR-fähige Parser gewinnt; .md direkt). " +
-      "Für Tabellen/Preisblätter: Positionen und Preise WÖRTLICH übernehmen. " +
-      "Große Sammeldoks (>40k Zeichen): IMMER gepaged (seite_von/seite_bis; " +
-      "ohne Seitenmarker: zeichen_von-Fenster à 40k) — nie als Ein-Blob.",
+      "Verzeichnis: mit bidder B/<bidder>/ (Bieter-Dokument), OHNE bidder A/ (Projekt-/" +
+      "Ausschreibungsdokument). Für Tabellen/Preisblätter: Positionen und Preise WÖRTLICH " +
+      "übernehmen. Große Sammeldoks (>40k Zeichen): IMMER gepaged (seite_von/seite_bis; " +
+      "ohne Seitenmarker: zeichen_von-Fenster à 40k oder zeile_von/zeile_bis) — nie als Ein-Blob. " +
+      "mit_zeilennummern: jede Zeile als `L<n> | Text` (1-basiert, gilt für das GANZE Dokument) — " +
+      "die Adressenbasis für Verweise auf Textstellen (Mission aab_sektionen).",
     parameters: Type.Object({
       project: Type.String(),
-      bidder: Type.String(),
-      datei: Type.String({ description: "Dateiname inkl. Endung (z.B. Preisblatt _2_.pdf)" }),
+      bidder: Type.Optional(Type.String({ description: "Bieter-Dir unter B/; weglassen für A-Verzeichnis (Ausschreibung)" })),
+      datei: Type.String({ description: "Dateiname inkl. Endung (z.B. 2024_11004_AAB_EV.pdf oder x.md)" }),
       seite_von: Type.Optional(Type.Number({ description: "Paging: erste Seite (inkl.), benötigt Seitenmarker" })),
       seite_bis: Type.Optional(Type.Number({ description: "Paging: letzte Seite (inkl.)" })),
       zeichen_von: Type.Optional(Type.Number({ description: "Paging-Fallback ohne Seitenmarker: Fenster ab Zeichen (40k-Fenster)" })),
+      zeile_von: Type.Optional(Type.Number({ description: "Zeilenfenster: erste Zeile (inkl., 1-basiert)" })),
+      zeile_bis: Type.Optional(Type.Number({ description: "Zeilenfenster: letzte Zeile (inkl.)" })),
+      mit_zeilennummern: Type.Optional(Type.Boolean({ description: "Jede Zeile als `L<n> | Text` (Deckel 400 Zeilen ungepagt)" })),
     }),
     execute: async (_id, params) => safeExecute("dok_lesen", async () => {
       emit({ t: "tool_call", name: "dok_lesen", params });
-      const p = safe(params.project);
-      const b = safe(params.bidder);
-      if (!p || !b) throw new Error("ungültige Namen");
-      const bDir = path.join(OFS_BASE, p, "B", b);
-      if (params.datei.endsWith(".md")) {
-        const t = readFileSync(path.join(bDir, params.datei), "utf8");
-        emit({ t: "tool_result", name: "dok_lesen", ok: true, zeichen: t.length });
-        return { content: [{ type: "text", text: t.slice(0, 40000) }], details: {} };
-      }
-      const base = params.datei.replace(/\.[a-z0-9]+$/i, "");
-      const mdDir = path.join(bDir, "md");
-      let best = "";
-      if (existsSync(mdDir)) {
-        for (const f of readdirSync(mdDir)) {
-          if (!f.startsWith(base) || !f.endsWith(".md")) continue;
-          let t = "";
-          try { t = readFileSync(path.join(mdDir, f), "utf8"); } catch { continue; }
-          // YAML-Frontmatter strippen (Vorfall-Klasse: Parse-Stempel ist kein Inhalt)
-          t = t.replace(/^---\n[\s\S]*?\n---\n/, "");
-          if (t.trim().length > best.trim().length) best = t;
-        }
-      }
-      if (!best.trim()) throw new Error("kein lesbarer .md-Zwilling für " + params.datei);
-      // ── Paging (Mission sammeldok_index, 27.10.): große Sammeldoks werden
-      // NIE als Ein-Blob gelesen — Seitenmarker `<!-- page N -->` schneiden
-      // saubere Fenster; ohne Marker dient zeichen_von als Fallback.
-      const PAGE = /<!-- page (\d+) -->/g;
-      const marks: { nr: number; idx: number }[] = [];
-      let m: RegExpExecArray | null;
-      while ((m = PAGE.exec(best)) !== null) marks.push({ nr: Number(m[1]), idx: m.index });
-      const hatMarker = marks.length > 0;
-      const seitenGesamt = hatMarker ? marks[marks.length - 1].nr : 0;
-      const wantsPage = params.seite_von !== undefined || params.seite_bis !== undefined;
-      if (wantsPage && !hatMarker) {
-        throw new Error(`keine Seitenmarker in ${params.datei} — nutze zeichen_von-Fenster (zeichen_gesamt=${best.length})`);
-      }
-      if (wantsPage && hatMarker) {
-        const von = Math.max(1, params.seite_von ?? 1);
-        const bis = Math.min(seitenGesamt, params.seite_bis ?? von);
-        let text = "";
-        for (let i = 0; i < marks.length; i++) {
-          const { nr, idx } = marks[i];
-          if (nr > bis) break;
-          const end = i + 1 < marks.length ? marks[i + 1].idx : best.length;
-          if (nr >= von) text += best.slice(idx, end);
-        }
-        if (!text.trim()) throw new Error(`Seite ${von}–${bis} nicht gefunden (seiten_gesamt=${seitenGesamt})`);
-        const kopf = `📄 Seite ${von}–${bis} von ${seitenGesamt} · Zeichen ${text.length} · Gesamt ${best.length}\n\n`;
-        emit({ t: "tool_result", name: "dok_lesen", ok: true, zeichen: text.length, seite: `${von}-${bis}`, seiten_gesamt: seitenGesamt });
-        return { content: [{ type: "text", text: kopf + text.slice(0, 60000) }], details: { seiten_gesamt: seitenGesamt, zeichen_gesamt: best.length, hat_seitenmarker: true, seite_von: von, seite_bis: bis } };
-      }
-      if (params.zeichen_von !== undefined) {
-        const von = Math.max(0, Math.floor(params.zeichen_von));
-        const fenster = best.slice(von, von + 40000);
-        const kopf = `📄 Zeichen ${von}–${von + fenster.length} von ${best.length}${hatMarker ? ` (Seitenmarker vorhanden — nutze seite_von/seite_bis)` : " (keine Seitenmarker)"}\n\n`;
-        emit({ t: "tool_result", name: "dok_lesen", ok: true, zeichen: fenster.length, zeichen_von: von, hat_seitenmarker: hatMarker });
-        return { content: [{ type: "text", text: kopf + fenster }], details: { zeichen_gesamt: best.length, hat_seitenmarker: hatMarker, zeichen_von: von, seiten_gesamt: seitenGesamt } };
-      }
-      emit({ t: "tool_result", name: "dok_lesen", ok: true, zeichen: best.length, seiten_gesamt: seitenGesamt, hat_seitenmarker: hatMarker });
-      return { content: [{ type: "text", text: best.slice(0, 40000) }], details: { seiten_gesamt: seitenGesamt, zeichen_gesamt: best.length, hat_seitenmarker: hatMarker } };
+      const doc = leseDokument(OFS_BASE, params);
+      const fenster = dokumentFenster(doc, params);
+      emit({ t: "tool_result", name: "dok_lesen", ok: true, ...fenster.details, zeichen: fenster.text.length });
+      return { content: [{ type: "text", text: fenster.kopf + fenster.text }], details: fenster.details };
     }),
   });
 
