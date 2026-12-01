@@ -20,6 +20,7 @@ import { schreibenTool } from "./tools/schreiben.js";
 import { ladeKonfig } from "./konfig.js";
 import { validiereBericht } from "./bericht.js";
 import { firmenbuchToolpack } from "./toolpacks/firmenbuch.js";
+import { missionsLoaderOptionen } from "./missionen/loader.js";
 import { isMissionJob, ladeMissionen } from "./missionen/registry.js";
 
 // Versions-Drift vermeiden (Vorfall: run.ts sagte 0.2.0 während package.json
@@ -94,13 +95,16 @@ async function main(): Promise<number> {
   }
   const extensionFactories = [statusTool, kontextTools(cfg), gliederungTools(cfg), schreibenTool(cfg, VERSION), ...toolpackFactories];
 
-  const loader = new DefaultResourceLoader({
-    cwd: process.cwd(),
-    agentDir: getAgentDir(),
-    systemPromptOverride: () => mission.systemPrompt,
-    appendSystemPromptOverride: () => [],
-    extensionFactories,
-  });
+  // Isoliert: keine Extensions/Skills/Vorlagen/AGENTS.md der aufrufenden Person — der
+  // Missionsprompt ist die ganze Anweisung, die Werkzeuge kommen inline (missionsLoaderOptionen).
+  const loader = new DefaultResourceLoader(
+    missionsLoaderOptionen({
+      cwd: process.cwd(),
+      agentDir: getAgentDir(),
+      systemPrompt: mission.systemPrompt,
+      extensionFactories,
+    }),
+  );
   await loader.reload();
 
   // Job-Modell (A/B-Vergleiche, Playground) schlägt das Konfig-Modell; ID bleibt der Provider.
