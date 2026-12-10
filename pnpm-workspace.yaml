@@ -1,6 +1,10 @@
+# Build-Skripte von Abhängigkeiten (pnpm ≥ 11: allowBuilds statt onlyBuiltDependencies).
+# Offene Platzhalter ließen `pnpm install` auf frischen Boxen mit
+# ERR_PNPM_IGNORED_BUILDS enden (dgx 2026-12-09).
 allowBuilds:
-  '@google/genai': set this to true or false
-  esbuild: set this to true or false
-  protobufjs: set this to true or false
-onlyBuiltDependencies:
-  - protobufjs
+  # prepare = Build aus dem Quellcode; für Installationen aus der Registry nicht nötig
+  '@google/genai': false
+  # postinstall prüft die Plattform-Binärdatei (tsx baut darauf)
+  esbuild: true
+  # postinstall = Versionsprüfung
+  protobufjs: true
