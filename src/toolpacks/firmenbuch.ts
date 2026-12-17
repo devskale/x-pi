@@ -172,6 +172,8 @@ export function firmenindexTools(cfg: FbPiKonfig): (pi: ExtensionAPI) => void {
     label: "Firmenindex-Suche",
     description:
       "Firmensuche nach Name → FN (FREI: Endpunkt 'search', Param 'query'). " +
+      "Auch mit Feldern für Anschrift und Branche, allein oder neben dem Namen: " +
+      "'strasse:renngasse plz:1010', 'ort:wien', '#steuerberater'. " +
       "Liefert results[{fn, name, legal_form, status, seat, former_names, …}] — " +
       "former_names löst Umbenennungen auf (wichtig bei Namens-Diskrepanzen). " +
       "Bei 'verfügbar: false' NICHT raten: FN über fn_ermitteln.",

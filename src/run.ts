@@ -20,6 +20,7 @@ import { statusTool } from "./tools/status.js";
 import { schreibenTool } from "./tools/schreiben.js";
 import { ladeKonfig } from "./konfig.js";
 import { validiereBericht } from "./bericht.js";
+import { BERICHT_WERKZEUG, berichtTool } from "./tools/bericht.js";
 import { firmenbuchToolpack } from "./toolpacks/firmenbuch.js";
 import { missionsLoaderOptionen } from "./missionen/loader.js";
 import { WATCHDOG_DEFAULTS, installFetchWatchdog } from "./watchdog.js";
@@ -121,7 +122,11 @@ async function main(): Promise<number> {
     emit({ t: "error", code: "toolpacks_unavailable", wanted: toolpackNamen });
     return 1;
   }
-  const extensionFactories = [...werkzeugNamen.flatMap((name) => KERN[name]!()), ...toolpackFactories];
+  const extensionFactories = [
+    ...werkzeugNamen.flatMap((name) => KERN[name]!()),
+    ...toolpackFactories,
+    ...(mission.bericht.schema ? [berichtTool(mission)] : []),
+  ];
 
   // Isoliert: keine Extensions/Skills/Vorlagen/AGENTS.md der aufrufenden Person — der
   // Missionsprompt ist die ganze Anweisung, die Werkzeuge kommen inline (missionsLoaderOptionen).
@@ -198,6 +203,10 @@ async function main(): Promise<number> {
     for (let versuch = 1; versuch <= LEER_VERSUCHE && !session.getLastAssistantText()?.trim(); versuch++) {
       emit({ t: "error", code: "leere_antwort", versuch, weiter: true });
       await session.prompt(`Weiter: Setze die Mission ${mission.fakt} fort, wo du aufgehört hast. Schließe mit dem verlangten Abschluss-JSON.`);
+    }
+    if (mission.bericht.schema && !("__xpi_maschinen_ergebnis" in globalThis)) {
+      emit({ t: "error", code: "bericht_nicht_abgegeben", weiter: true });
+      await session.prompt(`Schließ jetzt ab: Ruf ${BERICHT_WERKZEUG} mit dem auf, was du gefunden hast.`);
     }
     // Maschinen-Bericht (vom Abschluss-Werkzeug gesetzt) schlägt den Modelltext: kleine
     // Modelle tippen das Abschluss-JSON unvollständig oder gar nicht ab (2026-12-01:

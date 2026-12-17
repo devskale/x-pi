@@ -10,7 +10,8 @@ export interface Mission {
   name: string;
   systemPrompt: string;
   userPrompt(params: MissionJob): string;
-  bericht: { required: string[]; fnNullable: boolean };
+  /** `schema` (JSON-Schema): Das Modell gibt den Bericht über `bericht_abgeben` ab; ohne Schema tippt es ihn. */
+  bericht: { required: string[]; fnNullable: boolean; schema?: Record<string, unknown> };
   schreiben: { fakt: string; enabled: boolean };
   /** Kern-Werkzeugfamilien der Mission (status, kontext, gliederung, schreiben); null = alle. */
   werkzeuge: string[] | null;
@@ -25,6 +26,8 @@ export interface MissionJob {
   fn?: string;
   stichtag?: string;
   dokument?: string;
+  /** Freitext-Frage einer laufenden Prüfung (Mission firmen_auskunft). */
+  frage?: string;
   fakt: string;
   /** Modell-Override für diesen Lauf (`provider@model`) — für A/B-Vergleiche; Default: Konfig. */
   model?: string;
@@ -79,6 +82,7 @@ export function ladeMissionen(dir: string): Map<string, Mission> {
           fn: p.fn ?? "",
           stichtag: p.stichtag ?? "",
           dokument: p.dokument ?? "",
+          frage: p.frage ?? "",
         };
         const hinweis = (mit: string, fehlend: string, da: boolean): string =>
           da ? fill(mit, vars) : fehlend;
@@ -89,7 +93,8 @@ export function ladeMissionen(dir: string): Map<string, Mission> {
           .replace("{dokument_hinweis}", p.dokument ? `Dokument: ${p.dokument}.` : "Dokument: FEHLT — Job abbrechen (Mission braucht dokument).");
       },
       bericht: {
-        required: Array.isArray(cfgAny.bericht?.required) ? cfgAny.bericht.required : [],
+        required: cfgAny.bericht?.schema?.required ?? cfgAny.bericht?.required ?? [],
+        schema: cfgAny.bericht?.schema,
         fnNullable: cfgAny.bericht?.fnNullable !== false,
       },
       schreiben: {

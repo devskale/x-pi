@@ -14,6 +14,8 @@ import path from "node:path";
 import { ladeKonfig } from "../src/konfig.js";
 import { ladeMissionen } from "../src/missionen/registry.js";
 import { validiereBericht } from "../src/bericht.js";
+import { execTool as werkzeugAusfuehren, fakePi } from "./harness.js";
+import { BERICHT_WERKZEUG, berichtTool } from "../src/tools/bericht.js";
 import { kontextTools } from "../src/tools/kontext.js";
 import { firmenbuchToolpack } from "../src/toolpacks/firmenbuch.js";
 import { schreibenTool } from "../src/tools/schreiben.js";
@@ -160,4 +162,30 @@ test("Bericht-Gate: prose+fenced JSON valid, defekter Bericht schlägt fehl", ()
   const fehltFeld = '```json\n{"stichtag":"2025-01-27"}\n```';
   assert.equal(validiereBericht(fehltFeld, mission).ok, false);
   assert.match(validiereBericht(fehltFeld, mission).fehler ?? "", /quelle|vertretungsbefugte/);
+});
+
+test("Mission firmen_auskunft liest nur und trägt die Frage der Prüfung", () => {
+  const m = ladeMissionen("missionen").get("firmen_auskunft")!;
+  assert.equal(m.schreiben.enabled, false);
+  assert.deepEqual(m.werkzeuge, []);
+  const frage = `frage-${Math.random()}`;
+  const text = m.userPrompt({ project: "P", bidder: "B", fakt: "firmen_auskunft", frage, stichtag: "2025-12-15" });
+  assert.ok(text.includes(frage) && text.includes("2025-12-15"));
+  assert.equal(validiereBericht(JSON.stringify({ antwort: "a", firmen: [], personen: [], offen: [] }), m).ok, true);
+  assert.equal(validiereBericht(JSON.stringify({ antwort: "a" }), m).ok, false);
+});
+
+test("bericht_abgeben: Anführungszeichen im Text schaden nicht, ein unvollständiger Bericht zählt nicht", async () => {
+  const g = globalThis as Record<string, unknown>;
+  const m = ladeMissionen("missionen").get("firmen_auskunft")!;
+  const tools = fakePi(berichtTool(m));
+  try {
+    assert.equal((await werkzeugAusfuehren(tools, BERICHT_WERKZEUG, { antwort: "a" })).ok, false);
+    assert.ok(!("__xpi_maschinen_ergebnis" in g));
+    const bericht = { antwort: 'Stempel „… GmbH" gelesen', firmen: [], personen: [], offen: [] };
+    assert.equal((await werkzeugAusfuehren(tools, BERICHT_WERKZEUG, bericht)).ok, true);
+    assert.deepEqual(g.__xpi_maschinen_ergebnis, bericht);
+  } finally {
+    delete g.__xpi_maschinen_ergebnis;
+  }
 });

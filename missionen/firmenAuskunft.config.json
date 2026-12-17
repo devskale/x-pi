@@ -1,0 +1,107 @@
+{
+  "$comment": "Mission firmen_auskunft — Frage einer laufenden Prüfung an den Firmenindex (User 2026-12-17: der Firmenindex-Agent soll prüfen, welche Kanzlei ein Formblatt bestätigt hat). Liest nur: kein Schreiben in audit.json, die Antwort geht als Bericht an den Aufrufer (agentos, Werkzeug firmenauskunft). Die Frage steht im Job-Feld frage.",
+  "fakt": "firmen_auskunft",
+  "name": "Firmenauskunft (Frage einer Prüfung an den Firmenindex)",
+  "promptFile": "firmenAuskunft.prompt.md",
+  "userPrompt": "Frage aus der Prüfung des Angebots von \"{bidder}\":\n\n{frage}\n\n{stichtag_hinweis}",
+  "stichtagHinweis": "Stichtag: {stichtag}.",
+  "stichtagHinweisFehlend": "Stichtag: nicht genannt. Nimm ein Datum aus der Frage; steht keines darin, sag das unter offen.",
+  "werkzeuge": [],
+  "toolpacks": [
+    "firmenbuch"
+  ],
+  "bericht": {
+    "fnNullable": true,
+    "schema": {
+      "type": "object",
+      "required": [
+        "antwort",
+        "firmen",
+        "personen",
+        "offen"
+      ],
+      "properties": {
+        "antwort": {
+          "type": "string",
+          "description": "zwei bis vier Sätze, die die Frage beantworten"
+        },
+        "firmen": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "fn",
+              "name",
+              "anschrift",
+              "strasse"
+            ],
+            "properties": {
+              "fn": {
+                "type": "string",
+                "description": "Firmenbuchnummer, z. B. 123456a"
+              },
+              "name": {
+                "type": "string",
+                "description": "Name laut Register"
+              },
+              "anschrift": {
+                "type": "string",
+                "description": "Anschrift laut Register"
+              },
+              "strasse": {
+                "type": "string",
+                "description": "nur der Straßenname daraus, ohne Hausnummer"
+              },
+              "taetigkeit": {
+                "type": "string",
+                "description": "wofür sie laut Register oder Firmenname steht"
+              },
+              "status": {
+                "type": "string",
+                "description": "z. B. aktiv"
+              },
+              "vertretung": {
+                "type": "string",
+                "description": "allein oder nur gemeinsam; weglassen, wenn nicht abgefragt"
+              }
+            }
+          }
+        },
+        "personen": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "funktion"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Name aus der Frage"
+              },
+              "funktion": {
+                "type": "string",
+                "description": "Funktion laut Register oder nicht eingetragen"
+              },
+              "firma": {
+                "type": "string",
+                "description": "Name der Firma"
+              }
+            }
+          }
+        },
+        "offen": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "was das Register nicht beantwortet"
+          }
+        }
+      }
+    }
+  },
+  "schreiben": {
+    "enabled": false
+  }
+}
