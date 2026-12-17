@@ -25,7 +25,7 @@
       "$comment": "Token via env FIRMENINDEX_TOKEN oder credgoo firmenindex (Konto, Phase 3 — Owner legt an). Ohne Token: anonym (suche/firma 403, vertretung frei). crawlDelayMs = Drossel-Respekt (Service-Vorgabe 5s)."
     },
     "kontext": {
-      "ofsBase": "/home/pi/code/dufs/klark0"
+      "ofsBase": "../python-utils/.dir"
     },
     "schreiben": {
       "faktUrl": "http://127.0.0.1:5555/fakt/write"

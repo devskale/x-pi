@@ -51,7 +51,7 @@ const DEFAULTS: FbPiKonfig = {
       tokenCommand: ["credgoo", "firmenindex"],
       crawlDelayMs: 5000,
     },
-    kontext: { ofsBase: "/home/pi/code/dufs/klark0" },
+    kontext: { ofsBase: "../python-utils/.dir" },
     schreiben: { faktUrl: "http://127.0.0.1:5555/fakt/write" },
   },
   missionen: { dir: "missionen" },
@@ -71,7 +71,7 @@ function deepMerge<T>(base: T, over: unknown): T {
 }
 
 export function ladeKonfig(env: NodeJS.ProcessEnv = process.env, root: string = process.cwd()): FbPiKonfig {
-  let cfg = DEFAULTS;
+  let cfg = structuredClone(DEFAULTS);
   const datei = env.X_PI_CONFIG ?? path.join(root, "x-pi.config.json");
   try {
     cfg = deepMerge(cfg, JSON.parse(readFileSync(datei, "utf8")));
@@ -83,6 +83,8 @@ export function ladeKonfig(env: NodeJS.ProcessEnv = process.env, root: string = 
     ["X_PI_MODEL", (c) => c.provider.model, (c, v) => (c.provider.model = v)],
     ["X_PI_PROVIDER_URL", (c) => c.provider.baseUrl, (c, v) => (c.provider.baseUrl = v)],
     ["FIRMENINDEX_API", (c) => c.tools.firmenindex.apiUrl, (c, v) => (c.tools.firmenindex.apiUrl = v)],
+    // Der Worker nennt den Datenordner je Auftrag (robotni ``ofsRoot``), sonst gilt der Symlink von ofs.
+    ["OFS_BASE_DIR", (c) => c.tools.kontext.ofsBase, (c, v) => (c.tools.kontext.ofsBase = v)],
     ["X_PI_OFS_BASE", (c) => c.tools.kontext.ofsBase, (c, v) => (c.tools.kontext.ofsBase = v)],
     ["X_PI_FAKT_URL", (c) => c.tools.schreiben.faktUrl, (c, v) => (c.tools.schreiben.faktUrl = v)],
     ["X_PI_MISSIONEN_DIR", (c) => c.missionen.dir, (c, v) => (c.missionen.dir = v)],
@@ -90,5 +92,6 @@ export function ladeKonfig(env: NodeJS.ProcessEnv = process.env, root: string = 
   for (const [key, , apply] of envMap) {
     if (env[key]?.trim()) apply(cfg, env[key]!.trim());
   }
+  cfg.tools.kontext.ofsBase = path.resolve(root, cfg.tools.kontext.ofsBase);
   return cfg;
 }

@@ -35,6 +35,15 @@ test("ENV schlägt Datei schlägt Defaults", () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("Datenordner: X_PI_OFS_BASE vor OFS_BASE_DIR des Auftrags vor Konfig, relativ zur Wurzel", () => {
+  const [wurzel, auftrag, eigen] = ["w", "a", "e"].map((x) => path.join(os.tmpdir(), `${x}-${Math.random().toString(36).slice(2)}`));
+  const basis = (env: Record<string, string>) => ladeKonfig(env, wurzel).tools.kontext.ofsBase;
+  assert.ok(path.isAbsolute(basis({})) && basis({}).startsWith(path.dirname(wurzel!)));
+  assert.equal(basis({ OFS_BASE_DIR: auftrag! }), auftrag);
+  assert.equal(basis({ OFS_BASE_DIR: auftrag!, X_PI_OFS_BASE: eigen! }), eigen);
+  assert.notEqual(basis({}), eigen, "ein Aufruf mit Umgebung verändert die Standardwerte nicht");
+});
+
 test("Missionen-Registry: gf_stand als Datendatei ladbar", () => {
   const m = ladeMissionen("missionen");
   assert.ok(m.has("gf_stand"), `gf_stand in Registry (verfügbar: ${[...m.keys()]})`);

@@ -9,7 +9,8 @@ import {
   ModelRuntime,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { emit } from "./protokoll.js";
 import { edgeProviderConfig, resolveGatewayToken } from "./provider.js";
 
@@ -74,6 +75,13 @@ async function main(): Promise<number> {
     return 2;
   }
   const mission = missionen.get(job.fakt)!;
+  // Vor dem ersten Modellaufruf: Liegt der Auftrag nicht im Datenordner, scheitert jedes Lese-Werkzeug, und das
+  // Modell rät bis zum Zeitlimit Schreibweisen des Projektnamens (2026-12-17: 32 Fehlaufrufe in 240 s).
+  const ordner = path.join(cfg.tools.kontext.ofsBase, job.project, ...(job.bidder ? ["B", job.bidder] : []));
+  if (!selftest && !existsSync(ordner)) {
+    emit({ t: "error", code: "auftrag_nicht_im_datenordner", ordner });
+    return 1;
+  }
 
   // Drift-Canary (Issue fb-agent-firmenindex-api-churn #3): vertraege-Verträge
   // am lebenden Index prüfen — Schema-Abweichung JETZT melden, nicht erst aus
