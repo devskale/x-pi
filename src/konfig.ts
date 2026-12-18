@@ -31,6 +31,9 @@ export interface FbPiKonfig {
   };
   missionen: { dir: string };
   toolpacks: string[];
+  /** gleicheAufrufe: wie oft derselbe Werkzeugaufruf (Name + Parameter) laufen darf; danach Sperre, nach so vielen
+   * gesperrten Aufrufen wird der Lauf angehalten und zum Abschluss aufgefordert (src/wiederholung.ts). */
+  lauf: { gleicheAufrufe: number };
 }
 
 const DEFAULTS: FbPiKonfig = {
@@ -56,6 +59,7 @@ const DEFAULTS: FbPiKonfig = {
   },
   missionen: { dir: "missionen" },
   toolpacks: ["firmenbuch"],
+  lauf: { gleicheAufrufe: 2 },
 };
 
 function deepMerge<T>(base: T, over: unknown): T {

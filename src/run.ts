@@ -24,6 +24,7 @@ import { BERICHT_WERKZEUG, berichtTool } from "./tools/bericht.js";
 import { firmenbuchToolpack } from "./toolpacks/firmenbuch.js";
 import { missionsLoaderOptionen } from "./missionen/loader.js";
 import { WATCHDOG_DEFAULTS, installFetchWatchdog } from "./watchdog.js";
+import { mitSchleifensperre } from "./wiederholung.js";
 import { isMissionJob, ladeMissionen } from "./missionen/registry.js";
 
 // Versions-Drift vermeiden (Vorfall: run.ts sagte 0.2.0 während package.json
@@ -122,11 +123,24 @@ async function main(): Promise<number> {
     emit({ t: "error", code: "toolpacks_unavailable", wanted: toolpackNamen });
     return 1;
   }
-  const extensionFactories = [
+  // Schleifensperre um alle Werkzeuge: derselbe Aufruf läuft höchstens cfg.lauf.gleicheAufrufe-mal; nach ebenso vielen
+  // gesperrten Aufrufen wird der Lauf angehalten und zum Abschluss aufgefordert (statt bis zum Zeitlimit zu kreisen).
+  let anhalten: (() => void) | null = null;
+  let angehalten = false;
+  const extensionFactories = mitSchleifensperre([
     ...werkzeugNamen.flatMap((name) => KERN[name]!()),
     ...toolpackFactories,
     ...(mission.bericht.schema ? [berichtTool(mission)] : []),
-  ];
+  ], {
+    erlaubt: cfg.lauf.gleicheAufrufe,
+    beiSperre: (_werkzeug, gesperrt) => {
+      if (gesperrt >= cfg.lauf.gleicheAufrufe && !angehalten) {
+        angehalten = true;
+        emit({ t: "error", code: "schleife_angehalten", gesperrt, weiter: true });
+        anhalten?.(); // nicht abwarten: abort() wartet auf das Ende dieses Werkzeugaufrufs
+      }
+    },
+  });
 
   // Isoliert: keine Extensions/Skills/Vorlagen/AGENTS.md der aufrufenden Person — der
   // Missionsprompt ist die ganze Anweisung, die Werkzeuge kommen inline (missionsLoaderOptionen).
@@ -172,6 +186,7 @@ async function main(): Promise<number> {
     sessionManager: SessionManager.inMemory(),
   });
 
+  anhalten = () => void session.abort();
   const t0 = Date.now();
   let usage: unknown = null;
   const unsubscribe = session.subscribe((event: any) => {
@@ -197,7 +212,16 @@ async function main(): Promise<number> {
   });
 
   try {
-    await session.prompt(mission.userPrompt(job));
+    try {
+      await session.prompt(mission.userPrompt(job));
+    } catch (err) {
+      if (!angehalten) throw err; // angehalten von der Schleifensperre: weiter zum Abschluss
+    }
+    if (angehalten) {
+      await session.prompt(mission.bericht.schema
+        ? `Schließ jetzt ab: Ruf ${BERICHT_WERKZEUG} mit dem auf, was du gefunden hast; Offenes nennst du als Unsicherheit.`
+        : `Schließ jetzt ab: Antworte mit dem verlangten Abschluss-JSON aus dem, was du gefunden hast; Offenes nennst du als Unsicherheit.`);
+    }
     // Leere Modellantwort mitten in der Arbeit (Billig-Modelle, Gateway-503 als leerer
     // Stream): bis zu LEER_VERSUCHE mal „Weiter“ — danach gilt der Lauf als leer.
     for (let versuch = 1; versuch <= LEER_VERSUCHE && !session.getLastAssistantText()?.trim(); versuch++) {

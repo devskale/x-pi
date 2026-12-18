@@ -36,5 +36,9 @@
   },
   "toolpacks": [
     "firmenbuch"
-  ]
+  ],
+  "lauf": {
+    "gleicheAufrufe": 2,
+    "$comment": "Derselbe Werkzeugaufruf (Name + Parameter) läuft höchstens so oft; danach gesperrt, nach so vielen Sperren wird der Lauf angehalten und zum Abschluss aufgefordert."
+  }
 }

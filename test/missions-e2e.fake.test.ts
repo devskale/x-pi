@@ -109,12 +109,8 @@ test("namens_konsistenz löst Umbenennung über former_names (HoRa-Vorfall)", as
   assert.match(k.hinweis, /Umbenennung/);
 });
 
-test("Schritt 6: schreiben + READ-BACK bestätigt den Fakt im Bestand", async (t) => {
+test("Schritt 6: schreiben + READ-BACK vergleicht mit dem Stand, den der Schreiber zurückgibt", async (t) => {
   process.env.X_PI_FAKT_WRITE_TOKEN = "e2e-token";
-  t.mock.method(globalThis, "fetch", async () => new Response(
-    JSON.stringify({ ok: true, written: "meta.gf_stand" }), { status: 200 },
-  ));
-
   const payload = {
     fn: "195777h", fn_quelle: "sidecar:2025-01-21 Firmenbuchauszug.pdf",
     stichtag: "2025-01-27", quelle: "firmenindex/vertretung",
@@ -123,29 +119,22 @@ test("Schritt 6: schreiben + READ-BACK bestätigt den Fakt im Bestand", async (t
     ],
     unsicherheiten: [],
   };
-  const r = await execTool(sc, "audit_meta_schreiben", {
-    project: "Arbeitsschuhe", bidder: "Georg Traugott GmbH", payload,
-  });
-  assert.equal(r.ok, true);
-
-  // Read-back ging durchs Tool — jetzt noch unabhängig gegen den Bestand:
-  // (der Fake-Endpoint schrieb nichts; der Read-back muss daher ok:false
-  // melden ODER wir simulieren den Endpunkt-Effekt. Wir prüfen beides:)
-  assert.equal(r.read_back.ok, false, "ohne echten Write muss read_back.ok=false + grund");
-
-  // Endpunkt-Effekt simulieren (so wie es fakt_write täte) → read_back wird wahr:
-  const audit = JSON.parse(readFileSync(path.join(BID, "audit.json"), "utf8"));
-  audit.meta.gf_stand = {
-    ...payload, stand: "vollständig",
-    _provenance: { agent: "x-pi@0.3.0-test", ts: "now" },
+  const schreiben = async (antwort: Record<string, unknown>) => {
+    t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(antwort), { status: 200 }));
+    return execTool(sc, "audit_meta_schreiben", { project: "Arbeitsschuhe", bidder: "Georg Traugott GmbH", payload });
   };
-  writeFileSync(path.join(BID, "audit.json"), JSON.stringify(audit));
-
-  const r2 = await execTool(sc, "audit_meta_schreiben", {
-    project: "Arbeitsschuhe", bidder: "Georg Traugott GmbH", payload,
-  });
-  assert.equal(r2.read_back.ok, true, "mit stehendem Fakt muss read_back.ok=true");
-  assert.equal(r2.read_back.n_vertretungsbefugte, 1);
+  // 2026-12-18: der Fakt stand unter meta.facts.<fakt>.wert, x-pi suchte meta.<fakt> → immer ok:false. Jetzt zählt allein,
+  // was der Schreiber als gespeichert meldet, gleich wo im Bestand es liegt.
+  const stimmt = await schreiben({ ok: true, written: "meta.gf_stand", gespeichert: { ...payload, stand: "vollständig" } });
+  assert.equal(stimmt.read_back.ok, true);
+  assert.equal(stimmt.read_back.n_vertretungsbefugte, 1);
+  const anders = await schreiben({ ok: true, written: "meta.gf_stand", gespeichert: { ...payload, fn: "999999x" } });
+  assert.equal(anders.read_back.ok, false, "abweichender Stand ist kein read_back");
+  const leer = await schreiben({ ok: true, written: "meta.gf_stand", gespeichert: null });
+  assert.equal(leer.read_back.ok, false, "nichts gespeichert ist kein read_back");
+  const alt = await schreiben({ ok: true, written: "meta.gf_stand" });
+  assert.equal(alt.read_back.ok, false);
+  assert.match(String(alt.read_back.grund), /gespeicherten Stand/);
   delete process.env.X_PI_FAKT_WRITE_TOKEN;
 });
 

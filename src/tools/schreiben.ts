@@ -8,8 +8,6 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import { emit } from "../protokoll.js";
 
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import type { FbPiKonfig } from "../konfig.js";
 
 export async function faktWrite(url: string, body: unknown, token: string): Promise<Record<string, unknown>> {
@@ -71,9 +69,11 @@ export function schreibenTool(cfg: FbPiKonfig, version: string): (pi: ExtensionA
         );
         let read_back: Record<string, unknown> = { ok: false, grund: "nicht ausgeführt" };
         try {
-          const audit = JSON.parse(readFileSync(
-            path.join(cfg.tools.kontext.ofsBase, params.project, "B", params.bidder, "audit.json"), "utf8"));
-          const steht = ((audit as any).meta ?? {})[fakt] ?? null;
+          // Was steht, sagt der Schreiber selbst (`gespeichert`, über den Faktenleser der Datenschicht). Früher las x-pi
+          // audit.json `meta.<fakt>` und fand nie etwas, weil der Faktenbaum unter `meta.facts.<fakt>.wert` ablegt
+          // (2026-12-18: read_back immer ok:false, das Modell prüfte jedes Mal von Hand nach).
+          if (!("gespeichert" in out)) throw new Error("Schreiber meldet den gespeicherten Stand nicht (robotni älter als dieser Agent)");
+          const steht: any = out.gespeichert ?? null;
           const p: any = params.payload;
           if (fakt === "sammeldok_index") {
             read_back = {
