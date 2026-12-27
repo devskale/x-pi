@@ -1,0 +1,21 @@
+{
+  "$comment": "Mission kriterien_liste — Kriterienliste einer Ausschreibung abschnittsweise aufbauen. Das Werkzeug lässt erst weiter, wenn jede Zeile zugeordnet oder mit Grund weggelassen ist. Die Fachregeln (was ein Kriterium ist, Felder) schickt der Aufrufer im Job-Feld frage; sie leben nur in kontext-prompts. Schreibt nichts, der Bericht ist die Liste.",
+  "fakt": "kriterien_liste",
+  "name": "Kriterien einer Ausschreibung",
+  "promptFile": "kriterienListe.prompt.md",
+  "userPrompt": "Projekt: {project}\nDatei der Ausschreibung: {dokument}\n\nDie Fachregeln. Wo sie eine Antwort als JSON oder die Vergabe von IDs beschreiben, gelten stattdessen die Werkzeuge:\n\n{frage}\n\nBeginne mit ausschreibung_lesen, abschnitt 1.",
+  "werkzeuge": [],
+  "toolpacks": [
+    "kriterien"
+  ],
+  "bericht": {
+    "required": [
+      "kriterien",
+      "weggelassen"
+    ],
+    "fnNullable": true
+  },
+  "schreiben": {
+    "enabled": false
+  }
+}

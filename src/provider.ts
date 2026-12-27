@@ -47,6 +47,9 @@ export function edgeProviderConfig(
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: cfg.provider.contextWindow,
     maxTokens: cfg.provider.maxTokens,
+    ...(cfg.provider.denkschalter[id]
+      ? { compat: { supportsReasoningEffort: false, thinkingFormat: "chat-template" as const, chatTemplateKwargs: { [cfg.provider.denkschalter[id]!]: { $var: "thinking.enabled" as const }, reasoning_effort: { $var: "thinking.effort" as const, omitWhenOff: true } } } }
+      : {}),
   });
   const ids = [...new Set([cfg.provider.model, ...weitereModelle.map((m) => m.trim()).filter(Boolean)])];
   return {

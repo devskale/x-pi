@@ -16,6 +16,9 @@ export interface FbPiKonfig {
     contextWindow: number;
     maxTokens: number;
     thinking: "off" | "low" | "medium" | "high";
+    /** Denk-Schalter im Chat-Template je Modell (`chat_template_kwargs.<name>`), wie `thinking_knobs` in llminvoke/models.yml.
+     * Ohne Eintrag gilt die Standardform; Modelle, die sie nicht kennen, denken trotz `thinking: off` weiter (DeepSeek 2026-12-21). */
+    denkschalter: Record<string, string>;
     tokenEnv: string; // env-Var mit dem Gateway-Token
     tokenCommand: string[]; // credgoo-Fallback (Befehl + Arg)
   };
@@ -28,6 +31,9 @@ export interface FbPiKonfig {
     };
     kontext: { ofsBase: string };
     schreiben: { faktUrl: string };
+    /** abschnittZeichen: so viel Text der Ausschreibung liest die Mission kriterien_liste auf einmal. */
+    /** standDatei: Zwischenstand und Ergebnis der Mission (leer = nur im Bericht); gibt der Aufrufer je Lauf vor. */
+    kriterien: { abschnittZeichen: number; standDatei: string };
   };
   missionen: { dir: string };
   toolpacks: string[];
@@ -44,6 +50,7 @@ const DEFAULTS: FbPiKonfig = {
     contextWindow: 131_072,
     maxTokens: 32_768,
     thinking: "off",
+    denkschalter: {},
     tokenEnv: "UNIINFER_GATEWAY_TOKEN",
     tokenCommand: ["credgoo", "uniinfer"],
   },
@@ -56,6 +63,7 @@ const DEFAULTS: FbPiKonfig = {
     },
     kontext: { ofsBase: "../python-utils/.dir" },
     schreiben: { faktUrl: "http://127.0.0.1:5555/fakt/write" },
+    kriterien: { abschnittZeichen: 9_000, standDatei: "" },
   },
   missionen: { dir: "missionen" },
   toolpacks: ["firmenbuch"],
@@ -67,6 +75,7 @@ function deepMerge<T>(base: T, over: unknown): T {
     return (over === undefined ? base : (over as T));
   }
   if (typeof over !== "object" || over === null) return base;
+  if (Object.keys(base).length === 0) return over as T; // freie Zuordnung (Modell → Wert): die Schlüssel kommen aus der Datei
   const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
   for (const [k, v] of Object.entries(over as Record<string, unknown>)) {
     if (k in out) out[k] = deepMerge((out as Record<string, unknown>)[k], v);
@@ -85,12 +94,14 @@ export function ladeKonfig(env: NodeJS.ProcessEnv = process.env, root: string = 
   // ENV überschreibt gezielt (flache Keys, dokumentiert in README)
   const envMap: [string, (c: FbPiKonfig) => unknown, (c: FbPiKonfig, v: string) => void][] = [
     ["X_PI_MODEL", (c) => c.provider.model, (c, v) => (c.provider.model = v)],
+    ["X_PI_THINKING", (c) => c.provider.thinking, (c, v) => (c.provider.thinking = v as FbPiKonfig["provider"]["thinking"])],
     ["X_PI_PROVIDER_URL", (c) => c.provider.baseUrl, (c, v) => (c.provider.baseUrl = v)],
     ["FIRMENINDEX_API", (c) => c.tools.firmenindex.apiUrl, (c, v) => (c.tools.firmenindex.apiUrl = v)],
     // Der Worker nennt den Datenordner je Auftrag (robotni ``ofsRoot``), sonst gilt der Symlink von ofs.
     ["OFS_BASE_DIR", (c) => c.tools.kontext.ofsBase, (c, v) => (c.tools.kontext.ofsBase = v)],
     ["X_PI_OFS_BASE", (c) => c.tools.kontext.ofsBase, (c, v) => (c.tools.kontext.ofsBase = v)],
     ["X_PI_FAKT_URL", (c) => c.tools.schreiben.faktUrl, (c, v) => (c.tools.schreiben.faktUrl = v)],
+    ["X_PI_KRITERIEN_STAND", (c) => c.tools.kriterien.standDatei, (c, v) => (c.tools.kriterien.standDatei = v)],
     ["X_PI_MISSIONEN_DIR", (c) => c.missionen.dir, (c, v) => (c.missionen.dir = v)],
   ];
   for (const [key, , apply] of envMap) {

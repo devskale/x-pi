@@ -22,6 +22,7 @@ import { ladeKonfig } from "./konfig.js";
 import { validiereBericht } from "./bericht.js";
 import { BERICHT_WERKZEUG, berichtTool } from "./tools/bericht.js";
 import { firmenbuchToolpack } from "./toolpacks/firmenbuch.js";
+import { kriterienToolpack } from "./toolpacks/kriterien.js";
 import { missionsLoaderOptionen } from "./missionen/loader.js";
 import { WATCHDOG_DEFAULTS, installFetchWatchdog } from "./watchdog.js";
 import { mitSchleifensperre } from "./wiederholung.js";
@@ -110,6 +111,7 @@ async function main(): Promise<number> {
   };
   const TOOLPACKS: Record<string, (c: typeof cfg) => ((pi: any) => void)[]> = {
     firmenbuch: firmenbuchToolpack,
+    kriterien: kriterienToolpack,
   };
   const werkzeugNamen = mission.werkzeuge ?? Object.keys(KERN);
   const unbekannt = werkzeugNamen.filter((name) => !(name in KERN));
@@ -189,9 +191,15 @@ async function main(): Promise<number> {
   anhalten = () => void session.abort();
   const t0 = Date.now();
   let usage: unknown = null;
+  let seit = t0;
   const unsubscribe = session.subscribe((event: any) => {
+    if (event?.type === "message_start") seit = Date.now();
+    if (event?.type === "auto_retry_start") {
+      emit({ t: "error", code: "modell_wiederholt", versuch: event.attempt, warten_ms: event.delayMs, fehler: String(event.errorMessage ?? "").slice(0, 200), weiter: true });
+    }
     if (event?.type === "message_end" && event.message?.usage) {
       usage = event.message.usage;
+      emit({ t: "modellantwort", dauer_s: Number(((Date.now() - seit) / 1000).toFixed(1)), ende: event.message.stopReason, ein: event.message.usage.input, aus: event.message.usage.output });
     }
   });
 

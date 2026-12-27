@@ -7,6 +7,9 @@
     "contextWindow": 131072,
     "maxTokens": 32768,
     "thinking": "off",
+    "denkschalter": {
+      "tu@deepseek-v4-vision-exp-284b": "thinking"
+    },
     "tokenEnv": "UNIINFER_GATEWAY_TOKEN",
     "tokenCommand": [
       "credgoo",

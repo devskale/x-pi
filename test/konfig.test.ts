@@ -96,3 +96,13 @@ test("FUND 2: fn_ermitteln emitet tool_result auch bei Exception", async () => {
     (process.stdout as any).write = origStdout;
   }
 });
+
+test("Denk-Schalter je Modell kommt aus der Datei und nur dieses Modell bekommt ihn", async () => {
+  const { edgeProviderConfig } = await import("../src/provider.js");
+  const cfg = ladeKonfig({}, process.cwd());
+  const [modell, schalter] = Object.entries(cfg.provider.denkschalter)[0]!;
+  const eintraege = edgeProviderConfig(cfg, [modell, "anbieter@anderes"]).models as Array<{ id: string; compat?: any }>;
+  assert.deepEqual(eintraege.find((m) => m.id === modell)!.compat.chatTemplateKwargs, { [schalter]: { $var: "thinking.enabled" }, reasoning_effort: { $var: "thinking.effort", omitWhenOff: true } });
+  assert.equal(ladeKonfig({ X_PI_THINKING: "low" }, process.cwd()).provider.thinking, "low");
+  assert.equal(eintraege.find((m) => m.id === "anbieter@anderes")!.compat, undefined);
+});
